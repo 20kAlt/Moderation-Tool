@@ -1,0 +1,154 @@
+import { getGuildConfig, patchGuildConfig } from './config/guildConfig.js';
+import { logger } from '../utils/logger.js';
+
+const recentMessages = new Map();
+const repeatedMessages = new Map();
+
+const DEFAULT_AUTO_MOD_CONFIG = {
+  enabled: false,
+  spam: { enabled: true, maxMessages: 5, windowSeconds: 8, action: 'delete' },
+  repeated: { enabled: true, maxRepeats: 3, windowSeconds: 15, action: 'delete' },
+  mentions: { enabled: true, maxMentions: 5, action: 'delete' },
+  caps: { enabled: true, minCharacters: 12, maxPercent: 70, action: 'delete' },
+  invites: { enabled: true, action: 'delete' },
+};
+
+function clamp(value, min, max, fallback) {
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.min(max, Math.max(min, Math.floor(number))) : fallback;
+}
+
+export function normalizeAutoModConfig(raw = {}) {
+  const merged = {
+    enabled: raw.enabled === true,
+    spam: { ...DEFAULT_AUTO_MOD_CONFIG.spam, ...(raw.spam ?? {}) },
+    repeated: { ...DEFAULT_AUTO_MOD_CONFIG.repeated, ...(raw.repeated ?? {}) },
+    mentions: { ...DEFAULT_AUTO_MOD_CONFIG.mentions, ...(raw.mentions ?? {}) },
+    caps: { ...DEFAULT_AUTO_MOD_CONFIG.caps, ...(raw.caps ?? {}) },
+    invites: { ...DEFAULT_AUTO_MOD_CONFIG.invites, ...(raw.invites ?? {}) },
+  };
+
+  merged.spam.maxMessages = clamp(merged.spam.maxMessages, 2, 20, 5);
+  merged.spam.windowSeconds = clamp(merged.spam.windowSeconds, 2, 120, 8);
+  merged.repeated.maxRepeats = clamp(merged.repeated.maxRepeats, 2, 10, 3);
+  merged.repeated.windowSeconds = clamp(merged.repeated.windowSeconds, 2, 120, 15);
+  merged.mentions.maxMentions = clamp(merged.mentions.maxMentions, 2, 50, 5);
+  merged.caps.minCharacters = clamp(merged.caps.minCharacters, 4, 500, 12);
+  merged.caps.maxPercent = clamp(merged.caps.maxPercent, 10, 100, 70);
+
+  return merged;
+}
+
+export async function getAutoModConfig(client, guildId) {
+  try {
+    const guildConfig = await getGuildConfig(client, guildId);
+    return normalizeAutoModConfig(guildConfig?.autoMod);
+  } catch (error) {
+    logger.error(`Failed to load auto-mod config for guild ${guildId}:`, error);
+    return normalizeAutoModConfig();
+  }
+}
+
+export async function setAutoModEnabled(client, guildId, enabled) {
+  await patchGuildConfig(client, guildId, { autoMod: { enabled: enabled === true } });
+  return getAutoModConfig(client, guildId);
+}
+
+export async function patchAutoModConfig(client, guildId, patch) {
+  const current = await getAutoModConfig(client, guildId);
+  const merged = {
+    ...current,
+    ...patch,
+  };
+
+  for (const rule of ['spam', 'repeated', 'mentions', 'caps', 'invites']) {
+    if (patch[rule] && typeof patch[rule] === 'object') {
+      merged[rule] = { ...current[rule], ...patch[rule] };
+    }
+  }
+
+  await patchGuildConfig(client, guildId, { autoMod: normalizeAutoModConfig(merged) });
+  return getAutoModConfig(client, guildId);
+}
+
+export function normalizeRepeatedContent(content) {
+  return String(content ?? '')
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function detectCaps(content, maxPercent = 70) {
+  const letters = content.match(/[A-Za-z]/g) ?? [];
+  if (letters.length === 0) return false;
+  const uppercase = letters.filter((letter) => letter === letter.toUpperCase()).length;
+  return (uppercase / letters.length) * 100 > maxPercent;
+}
+
+export function containsInvite(content) {
+  return /(?:discord(?:\.gg|app\.com\/invite|\.com\/invite)\/[^\s]+)/i.test(String(content));
+}
+
+function pruneEntries(entries, cutoff) {
+  return entries.filter((timestamp) => timestamp >= cutoff);
+}
+
+export function checkAutoMod(message, config, now = Date.now()) {
+  if (!config?.enabled) return null;
+
+  const content = String(message.content ?? '');
+  const key = `${message.guildId}:${message.authorId}`;
+
+  if (config.invites?.enabled && containsInvite(content)) {
+    return { rule: 'invites', action: config.invites.action };
+  }
+
+  const mentionCount = Number(message.mentionCount ?? 0);
+  if (config.mentions?.enabled && mentionCount >= config.mentions.maxMentions) {
+    return { rule: 'mentions', action: config.mentions.action };
+  }
+
+  const letterCount = (content.match(/[A-Za-z]/g) ?? []).length;
+  if (
+    config.caps?.enabled &&
+    content.length >= config.caps.minCharacters &&
+    letterCount >= config.caps.minCharacters &&
+    detectCaps(content, config.caps.maxPercent)
+  ) {
+    return { rule: 'caps', action: config.caps.action };
+  }
+
+  if (config.spam?.enabled) {
+    const cutoff = now - config.spam.windowSeconds * 1000;
+    const timestamps = pruneEntries(recentMessages.get(key) ?? [], cutoff);
+    timestamps.push(now);
+    recentMessages.set(key, timestamps);
+    if (timestamps.length >= config.spam.maxMessages) {
+      return { rule: 'spam', action: config.spam.action };
+    }
+  }
+
+  if (config.repeated?.enabled) {
+    const normalized = normalizeRepeatedContent(content);
+    if (normalized) {
+      const cutoff = now - config.repeated.windowSeconds * 1000;
+      const entries = (repeatedMessages.get(key) ?? [])
+        .filter((entry) => entry.timestamp >= cutoff);
+      entries.push({ timestamp: now, content: normalized });
+      repeatedMessages.set(key, entries);
+      const matches = entries.filter((entry) => entry.content === normalized).length;
+      if (matches >= config.repeated.maxRepeats) {
+        return { rule: 'repeated', action: config.repeated.action };
+      }
+    }
+  }
+
+  return null;
+}
+
+export function clearAutoModHistory(guildId, userId) {
+  const key = `${guildId}:${userId}`;
+  recentMessages.delete(key);
+  repeatedMessages.delete(key);
+}

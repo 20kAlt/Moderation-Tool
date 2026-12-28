@@ -16,6 +16,17 @@ export const GUILD_CONFIG_DEFAULTS = {
         enabled: true,
         words: [],
     },
+    autoMod: {
+        enabled: false,
+        spam: { enabled: true, maxMessages: 5, windowSeconds: 8, action: 'delete' },
+        repeated: { enabled: true, maxRepeats: 3, windowSeconds: 15, action: 'delete' },
+        mentions: { enabled: true, maxMentions: 5, action: 'delete' },
+        caps: { enabled: true, minCharacters: 12, maxPercent: 70, action: 'delete' },
+        invites: { enabled: true, action: 'delete' },
+    },
+    appeals: {
+        channelId: null,
+    },
     sessionBoard: {
         enabled: false,
         apiKey: null,

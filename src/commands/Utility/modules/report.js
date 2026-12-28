@@ -5,6 +5,8 @@ import { formatLogLine, resolveUserAuthor } from '../../../utils/logging/logEmbe
 import { InteractionHelper } from '../../../utils/interactionHelper.js';
 import { replyUserError, ErrorTypes } from '../../../utils/errorHandler.js';
 import { logger } from '../../../utils/logger.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
+import { randomUUID } from 'crypto';
 
 export default {
     async execute(interaction, config, client) {
@@ -29,14 +31,33 @@ export default {
             ? `<@${interaction.guild.ownerId}> New report!`
             : 'New report!';
 
+        const reportId = randomUUID().slice(0, 8);
+        const reviewRow = new ActionRowBuilder().addComponents(
+            new ButtonBuilder()
+                .setCustomId(`report_review:claim:${reportId}`)
+                .setLabel('Claim')
+                .setStyle(ButtonStyle.Primary),
+            new ButtonBuilder()
+                .setCustomId(`report_review:resolve:${reportId}`)
+                .setLabel('Resolve')
+                .setStyle(ButtonStyle.Success),
+            new ButtonBuilder()
+                .setCustomId(`report_review:dismiss:${reportId}`)
+                .setLabel('Dismiss')
+                .setStyle(ButtonStyle.Secondary),
+        );
+
         await logEvent({
             client,
             guildId,
             eventType: EVENT_TYPES.REPORT_FILE,
             content: ownerMention,
+            components: [reviewRow],
             data: {
                 title: 'User Report',
                 lines: [
+                    formatLogLine('Report ID', `\`${reportId}\``),
+                    formatLogLine('Status', 'Open'),
                     formatLogLine('Reported User', `${targetUser.tag} (\`${targetUser.id}\`)`),
                     formatLogLine('Reported By', `${interaction.user.tag} (\`${interaction.user.id}\`)`),
                     formatLogLine('Channel', interaction.channel.toString()),

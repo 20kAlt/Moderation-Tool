@@ -100,6 +100,40 @@ const WordBlockerConfigSchema = z
   })
   .default({ enabled: true, words: [] });
 
+const AutoModRuleSchema = z.object({
+  enabled: z.boolean().default(true),
+  action: z.enum(['delete', 'warn', 'timeout']).default('delete'),
+}).passthrough();
+
+const AutoModConfigSchema = z
+  .object({
+    enabled: z.boolean().default(false),
+    spam: AutoModRuleSchema.extend({
+      maxMessages: z.number().int().min(2).max(20).default(5),
+      windowSeconds: z.number().int().min(2).max(120).default(8),
+    }).default({ enabled: true, maxMessages: 5, windowSeconds: 8, action: 'delete' }),
+    repeated: AutoModRuleSchema.extend({
+      maxRepeats: z.number().int().min(2).max(10).default(3),
+      windowSeconds: z.number().int().min(2).max(120).default(15),
+    }).default({ enabled: true, maxRepeats: 3, windowSeconds: 15, action: 'delete' }),
+    mentions: AutoModRuleSchema.extend({
+      maxMentions: z.number().int().min(2).max(50).default(5),
+    }).default({ enabled: true, maxMentions: 5, action: 'delete' }),
+    caps: AutoModRuleSchema.extend({
+      minCharacters: z.number().int().min(4).max(500).default(12),
+      maxPercent: z.number().int().min(10).max(100).default(70),
+    }).default({ enabled: true, minCharacters: 12, maxPercent: 70, action: 'delete' }),
+    invites: AutoModRuleSchema.default({ enabled: true, action: 'delete' }),
+  })
+  .default({
+    enabled: false,
+    spam: { enabled: true, maxMessages: 5, windowSeconds: 8, action: 'delete' },
+    repeated: { enabled: true, maxRepeats: 3, windowSeconds: 15, action: 'delete' },
+    mentions: { enabled: true, maxMentions: 5, action: 'delete' },
+    caps: { enabled: true, minCharacters: 12, maxPercent: 70, action: 'delete' },
+    invites: { enabled: true, action: 'delete' },
+  });
+
 export const GuildConfigSchema = z
   .object({
     prefix: z.string().optional(),
@@ -117,6 +151,8 @@ export const GuildConfigSchema = z
     disabledCommands: z.record(z.boolean()).optional(),
     disabledCategories: z.record(z.boolean()).optional(),
     wordBlocker: WordBlockerConfigSchema.optional(),
+    autoMod: AutoModConfigSchema.optional(),
+    appeals: z.object({ channelId: z.string().nullable().default(null) }).optional(),
     logging: LoggingConfigSchema.optional(),
     announcements: AnnouncementConfigSchema.optional(),
     ticketLogging: TicketLoggingSchema.optional(),

@@ -224,6 +224,7 @@ export async function logEvent({
   eventType,
   data = {},
   attachments = [],
+  components = [],
   content = null,
   channelId: overrideChannelId = null,
 }) {
@@ -282,6 +283,9 @@ export async function logEvent({
     const embed = createLogEmbed(guild, eventType, data);
 
     const messageOptions = { embeds: [embed] };
+    if (components.length > 0) {
+      messageOptions.components = components;
+    }
     if (content) {
       messageOptions.content = content;
     }

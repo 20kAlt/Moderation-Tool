@@ -25,6 +25,7 @@ import {
   recordCorrectCount,
 } from '../services/countingGameService.js';
 import { findBlockedWord, getBlockedWordConfig } from '../services/wordBlockerService.js';
+import { checkAutoMod, getAutoModConfig } from '../services/autoModService.js';
 
 const MESSAGE_XP_RATE_LIMIT_ATTEMPTS = 12;
 const MESSAGE_XP_RATE_LIMIT_WINDOW_MS = 10000;
@@ -49,6 +50,11 @@ export default {
         return;
       }
 
+      const autoModDetected = await handleAutoMod(message, client);
+      if (autoModDetected) {
+        return;
+      }
+
       const blockedWordDetected = await handleBlockedWords(message, client);
       if (blockedWordDetected) {
         return;
@@ -62,6 +68,51 @@ export default {
     }
   }
 };
+
+async function handleAutoMod(message, client) {
+  try {
+    if (message.member?.permissions?.has?.('Administrator')) {
+      return false;
+    }
+
+    const config = await getAutoModConfig(client, message.guild.id);
+    if (!config.enabled) {
+      return false;
+    }
+
+    const detected = checkAutoMod({
+      guildId: message.guild.id,
+      authorId: message.author.id,
+      content: message.content,
+      mentionCount: message.mentions.users.size + message.mentions.roles.size,
+    }, config);
+
+    if (!detected) {
+      return false;
+    }
+
+    await message.delete().catch(() => {});
+
+    if (detected.action === 'timeout' && message.member?.timeout) {
+      await message.member.timeout(5 * 60 * 1000, `Auto-mod: ${detected.rule}`).catch(() => {});
+    }
+
+    await message.channel.send({
+      embeds: [createEmbed({
+        title: 'Auto-mod action',
+        description: `A message from ${message.author} was removed for ${detected.rule} filtering.`,
+        color: 'warning',
+      })],
+      allowedMentions: { parse: [], repliedUser: false },
+    }).catch(() => {});
+
+    logger.warn(`Auto-mod ${detected.rule} action triggered for ${message.author.tag} in guild ${message.guild.id}`);
+    return true;
+  } catch (error) {
+    logger.error('Error checking advanced auto-mod:', error);
+    return false;
+  }
+}
 
 async function handleAfkStatuses(message) {
   try {
