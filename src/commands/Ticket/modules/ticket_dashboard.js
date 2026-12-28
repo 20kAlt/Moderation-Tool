@@ -89,10 +89,20 @@ function buildPanelEmbed(config) {
 function buildPanelButtonRow(config) {
     return new ActionRowBuilder().addComponents(
         new ButtonBuilder()
-            .setCustomId('create_ticket')
-            .setLabel(config.ticketButtonLabel || 'Create Ticket')
+            .setCustomId('create_ticket:general')
+            .setLabel(config.ticketButtonLabel || 'General Support')
             .setStyle(ButtonStyle.Primary)
-            .setEmoji('📩'),
+            .setEmoji('🎫'),
+        new ButtonBuilder()
+            .setCustomId('create_ticket:tryout')
+            .setLabel('Tryout')
+            .setStyle(ButtonStyle.Secondary)
+            .setEmoji('🏆'),
+        new ButtonBuilder()
+            .setCustomId('create_ticket:other')
+            .setLabel('Other')
+            .setStyle(ButtonStyle.Secondary)
+            .setEmoji('❓'),
     );
 }
 
@@ -1243,7 +1253,10 @@ async function handleDeleteSystem(btnInteraction, rootInteraction, guildConfig, 
                     const messages = await panelChannel.messages.fetch({ limit: 50 }).catch(() => null);
                     if (messages) {
                         const found = messages.find(
-                            m => m.author.id === client.user.id && messageHasButtonCustomId(m, 'create_ticket'),
+                            m => m.author.id === client.user.id && (
+                                messageHasButtonCustomId(m, 'create_ticket:general')
+                                || messageHasButtonCustomId(m, 'create_ticket')
+                            ),
                         );
                         if (found) await found.delete().catch(() => {});
                     }

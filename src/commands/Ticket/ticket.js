@@ -155,10 +155,20 @@ description: panelMessage,
 
             const ticketButton = new ActionRowBuilder().addComponents(
                 new ButtonBuilder()
-                    .setCustomId("create_ticket")
+                    .setCustomId("create_ticket:general")
 .setLabel(buttonLabel)
                     .setStyle(ButtonStyle.Primary)
                     .setEmoji("📩"),
+                new ButtonBuilder()
+                    .setCustomId("create_ticket:tryout")
+                    .setLabel("Tryout")
+                    .setStyle(ButtonStyle.Secondary)
+                    .setEmoji("🏆"),
+                new ButtonBuilder()
+                    .setCustomId("create_ticket:other")
+                    .setLabel("Other")
+                    .setStyle(ButtonStyle.Secondary)
+                    .setEmoji("❓"),
             );
 
             try {

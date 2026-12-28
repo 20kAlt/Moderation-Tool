@@ -51,7 +51,9 @@ export default {
         });
       }
       const channel = interaction.options.getChannel('channel');
-      await patchGuildConfig(client, interaction.guildId, { appeals: { channelId: channel.id } });
+      await patchGuildConfig(client, interaction.guildId, {
+        appeals: { enabled: true, channelId: channel.id },
+      });
       return InteractionHelper.safeReply(interaction, {
         embeds: [successEmbed('Appeal Channel Set', `Appeals will be sent to ${channel}.`)],
         ephemeral: true,
@@ -63,6 +65,11 @@ export default {
     }
 
     const guildConfig = await getGuildConfig(client, interaction.guildId);
+    if (guildConfig?.appeals?.enabled === false) {
+      return InteractionHelper.safeEditReply(interaction, {
+        embeds: [warningEmbed('Appeals Disabled', 'Punishment appeals are currently disabled by server staff.')],
+      });
+    }
     const channelId = guildConfig?.appeals?.channelId;
     if (!channelId) {
       return InteractionHelper.safeEditReply(interaction, {

@@ -152,7 +152,10 @@ export const GuildConfigSchema = z
     disabledCategories: z.record(z.boolean()).optional(),
     wordBlocker: WordBlockerConfigSchema.optional(),
     autoMod: AutoModConfigSchema.optional(),
-    appeals: z.object({ channelId: z.string().nullable().default(null) }).optional(),
+    appeals: z.object({
+      enabled: z.boolean().default(true),
+      channelId: z.string().nullable().default(null),
+    }).optional(),
     logging: LoggingConfigSchema.optional(),
     announcements: AnnouncementConfigSchema.optional(),
     ticketLogging: TicketLoggingSchema.optional(),

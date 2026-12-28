@@ -25,6 +25,7 @@ export const GUILD_CONFIG_DEFAULTS = {
         invites: { enabled: true, action: 'delete' },
     },
     appeals: {
+        enabled: true,
         channelId: null,
     },
     sessionBoard: {

@@ -1,4 +1,4 @@
-import { Events } from 'discord.js';
+import { Events, PermissionFlagsBits } from 'discord.js';
 import { logger } from '../utils/logger.js';
 import { getLevelingConfig, getUserLevelData } from '../services/leveling/leveling.js';
 import { addXp } from '../services/leveling/xpSystem.js';
@@ -71,12 +71,14 @@ export default {
 
 async function handleAutoMod(message, client) {
   try {
-    if (message.member?.permissions?.has?.('Administrator')) {
+    const config = await getAutoModConfig(client, message.guild.id);
+    if (!config.enabled) {
       return false;
     }
 
-    const config = await getAutoModConfig(client, message.guild.id);
-    if (!config.enabled) {
+    const botPermissions = message.channel.permissionsFor(message.guild.members.me);
+    if (!botPermissions?.has(PermissionFlagsBits.ManageMessages)) {
+      logger.warn(`Auto-mod cannot delete messages in guild ${message.guild.id}; Manage Messages is missing`);
       return false;
     }
 
@@ -91,9 +93,19 @@ async function handleAutoMod(message, client) {
       return false;
     }
 
-    await message.delete().catch(() => {});
+    const deleted = await message.delete().then(() => true).catch((error) => {
+      logger.warn(`Auto-mod could not delete message in guild ${message.guild.id}:`, error);
+      return false;
+    });
+    if (!deleted) {
+      return false;
+    }
 
-    if (detected.action === 'timeout' && message.member?.timeout) {
+    if (
+      detected.action === 'timeout'
+      && botPermissions.has(PermissionFlagsBits.ModerateMembers)
+      && message.member?.timeout
+    ) {
       await message.member.timeout(5 * 60 * 1000, `Auto-mod: ${detected.rule}`).catch(() => {});
     }
 

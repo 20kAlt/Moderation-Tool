@@ -93,7 +93,7 @@ export const getUserTicketCount = wrapServiceBoundary(async function getUserTick
   context: {},
 });
 
-export async function createTicket(guild, member, categoryId, reason = 'No reason provided', priority = 'none') {
+export async function createTicket(guild, member, categoryId, reason = 'No reason provided', priority = 'none', ticketType = 'General Support') {
   try {
     const config = await getGuildConfig(guild.client, guild.id);
     const ticketConfig = config.tickets || {};
@@ -130,7 +130,12 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
       });
     }
     
-    let channelName = createTicketChannelName(member);
+    const typePrefix = String(ticketType)
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 20);
+    let channelName = `${typePrefix ? `${typePrefix}-` : ''}${createTicketChannelName(member)}`.slice(0, 100);
     
     if (priority !== 'none') {
       const priorityInfo = PRIORITY_MAP[priority];
@@ -177,6 +182,7 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
       status: 'open',
       claimedBy: null,
       priority: priority || 'none',
+      ticketType,
       reason,
     };
     

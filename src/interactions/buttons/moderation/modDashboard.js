@@ -1,22 +1,15 @@
 import {
+  ChannelSelectMenuBuilder,
+  ChannelType,
   LabelBuilder,
   ModalBuilder,
   PermissionFlagsBits,
-  TextInputBuilder,
-  TextInputStyle,
 } from 'discord.js';
 import { setAutoModEnabled } from '../../../services/autoModService.js';
 import { setLogChannel } from '../../../services/loggingService.js';
 import { patchGuildConfig } from '../../../services/config/guildConfig.js';
 import { buildModerationDashboard } from '../../../commands/Moderation/modules/mod_dashboard.js';
 import { InteractionHelper } from '../../../utils/interactionHelper.js';
-
-function extractChannelId(value) {
-  const mention = String(value).match(/<#(\d+)>/);
-  if (mention) return mention[1];
-  const id = String(value).trim();
-  return /^\d{17,20}$/.test(id) ? id : null;
-}
 
 async function refresh(interaction, client) {
   const view = await buildModerationDashboard(interaction, client);
@@ -42,7 +35,30 @@ export default [
           .then((module) => module.getGuildConfig(client, interaction.guildId));
         await setAutoModEnabled(client, interaction.guildId, guildConfig.autoMod?.enabled !== true);
         await refresh(interaction, client);
+        return;
       }
+      if (args[0] === 'appeals') {
+        await interaction.deferUpdate();
+        const guildConfig = await import('../../../services/config/guildConfig.js')
+          .then((module) => module.getGuildConfig(client, interaction.guildId));
+        await patchGuildConfig(client, interaction.guildId, {
+          appeals: { enabled: guildConfig.appeals?.enabled === false },
+        });
+        await refresh(interaction, client);
+      }
+    },
+  },
+  {
+    name: 'mod_dash_refresh',
+    async execute(interaction, client) {
+      if (!interaction.member.permissions.has(PermissionFlagsBits.ManageGuild)) {
+        return InteractionHelper.safeReply(interaction, {
+          content: 'You need Manage Server permission.',
+          ephemeral: true,
+        });
+      }
+      await interaction.deferUpdate();
+      await refresh(interaction, client);
     },
   },
   {
@@ -58,11 +74,12 @@ export default [
       const destination = args[0];
       if (!['reports', 'appeals'].includes(destination)) return;
 
-      const channelInput = new TextInputBuilder()
-        .setCustomId('channel_id')
-        .setStyle(TextInputStyle.Short)
-        .setRequired(true)
-        .setPlaceholder('Channel ID or #channel mention');
+      const channelSelect = new ChannelSelectMenuBuilder()
+        .setCustomId('channel')
+        .setPlaceholder('Select a text channel')
+        .setMinValues(1)
+        .setMaxValues(1)
+        .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement);
 
       const modal = new ModalBuilder()
         .setCustomId(`mod_dash_modal:${destination}`)
@@ -70,7 +87,7 @@ export default [
         .addLabelComponents(
           new LabelBuilder()
             .setLabel('Channel')
-            .setTextInputComponent(channelInput),
+            .setChannelSelectMenuComponent(channelSelect),
         );
 
       await interaction.showModal(modal);
@@ -81,9 +98,9 @@ export default [
       }).catch(() => null);
       if (!submitted) return;
 
-      const channelId = extractChannelId(submitted.fields.getTextInputValue('channel_id'));
+      const channelId = submitted.fields.getSelectedChannels('channel').first()?.id;
       if (!channelId) {
-        await submitted.reply({ content: 'Please provide a valid channel ID or #channel mention.', ephemeral: true });
+        await submitted.reply({ content: 'Please select a text channel.', ephemeral: true });
         return;
       }
 
@@ -96,7 +113,9 @@ export default [
       if (destination === 'reports') {
         await setLogChannel(client, interaction.guildId, 'reports', channelId);
       } else {
-        await patchGuildConfig(client, interaction.guildId, { appeals: { channelId } });
+        await patchGuildConfig(client, interaction.guildId, {
+          appeals: { enabled: true, channelId },
+        });
       }
 
       await submitted.deferUpdate();

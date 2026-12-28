@@ -24,6 +24,7 @@ export async function buildModerationDashboard(interaction, client) {
   const autoMod = await getAutoModConfig(client, interaction.guildId);
   const reportChannelId = resolveLogChannel(guildConfig, 'reports');
   const appealChannelId = guildConfig?.appeals?.channelId;
+  const appealsEnabled = guildConfig?.appeals?.enabled !== false;
 
   const embed = new EmbedBuilder()
     .setTitle('Moderation Setup Dashboard')
@@ -42,18 +43,25 @@ export async function buildModerationDashboard(interaction, client) {
       },
       {
         name: 'Appeals',
-        value: await formatChannel(interaction.guild, appealChannelId),
+        value: `${appealsEnabled ? '✅ Enabled' : '❌ Disabled'} · ${await formatChannel(interaction.guild, appealChannelId)}`,
         inline: true,
       },
     )
     .setFooter({ text: 'Use the buttons below to update this server' })
     .setTimestamp();
 
-  const buttons = new ActionRowBuilder().addComponents(
+  const firstRow = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId('mod_dash_toggle:automod')
       .setLabel(autoMod.enabled ? 'Disable Auto-mod' : 'Enable Auto-mod')
       .setStyle(autoMod.enabled ? ButtonStyle.Secondary : ButtonStyle.Success),
+    new ButtonBuilder()
+      .setCustomId('mod_dash_toggle:appeals')
+      .setLabel(appealsEnabled ? 'Disable Appeals' : 'Enable Appeals')
+      .setStyle(appealsEnabled ? ButtonStyle.Secondary : ButtonStyle.Success),
+  );
+
+  const secondRow = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId('mod_dash_channel:reports')
       .setLabel('Set Report Channel')
@@ -62,9 +70,13 @@ export async function buildModerationDashboard(interaction, client) {
       .setCustomId('mod_dash_channel:appeals')
       .setLabel('Set Appeal Channel')
       .setStyle(ButtonStyle.Primary),
+    new ButtonBuilder()
+      .setCustomId('mod_dash_refresh')
+      .setLabel('Refresh')
+      .setStyle(ButtonStyle.Secondary),
   );
 
-  return { embed, components: [buttons] };
+  return { embed, components: [firstRow, secondRow] };
 }
 
 export default {

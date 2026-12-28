@@ -104,9 +104,15 @@ async function ensureTicketPermission(interaction, client, actionLabel, options 
 
 const createTicketHandler = {
   name: 'create_ticket',
-  async execute(interaction, client) {
+  async execute(interaction, client, args = []) {
     try {
       if (!(await ensureGuildContext(interaction))) return;
+      const ticketTypes = {
+        general: 'General Support',
+        tryout: 'Tryout',
+        other: 'Other',
+      };
+      const ticketType = ticketTypes[args[0]] || 'General Support';
 
       const rateLimitKey = `${interaction.guildId}:${interaction.user.id}:create_ticket`;
       const allowed = await checkRateLimit(rateLimitKey, 3, 60000);
@@ -126,8 +132,8 @@ const createTicketHandler = {
       }
       
       const modal = new ModalBuilder()
-        .setCustomId('create_ticket_modal')
-        .setTitle('Create a Ticket');
+        .setCustomId(`create_ticket_modal:${args[0] || 'general'}`)
+        .setTitle(`Create ${ticketType} Ticket`);
 
       const reasonInput = new TextInputBuilder()
         .setCustomId('reason')
@@ -152,7 +158,7 @@ const createTicketHandler = {
 
 const createTicketModalHandler = {
   name: 'create_ticket_modal',
-  async execute(interaction, client) {
+  async execute(interaction, client, args = []) {
     try {
       if (!(await ensureGuildContext(interaction))) return;
 
@@ -162,12 +168,20 @@ const createTicketModalHandler = {
       const reason = interaction.fields.getTextInputValue('reason');
       const config = await getGuildConfig(client, interaction.guildId);
       const categoryId = config.ticketCategoryId || null;
+      const ticketTypes = {
+        general: 'General Support',
+        tryout: 'Tryout',
+        other: 'Other',
+      };
+      const ticketType = ticketTypes[args[0]] || 'General Support';
       
       const { channel } = await createTicket(
         interaction.guild,
         interaction.member,
         categoryId,
-        reason
+        reason,
+        'none',
+        ticketType,
       );
       await interaction.editReply({
         embeds: [successEmbed(
