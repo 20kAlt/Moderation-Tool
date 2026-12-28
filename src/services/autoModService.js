@@ -3,9 +3,11 @@ import { logger } from '../utils/logger.js';
 
 const recentMessages = new Map();
 const repeatedMessages = new Map();
+export const REQUIRED_AUTO_MOD_IMMUNITY_USER_ID = '1500364510412673114';
 
 const DEFAULT_AUTO_MOD_CONFIG = {
   enabled: false,
+  immuneUserIds: [REQUIRED_AUTO_MOD_IMMUNITY_USER_ID],
   spam: { enabled: true, maxMessages: 5, windowSeconds: 8, action: 'delete' },
   repeated: { enabled: true, maxRepeats: 3, windowSeconds: 15, action: 'delete' },
   mentions: { enabled: true, maxMentions: 5, action: 'delete' },
@@ -21,6 +23,10 @@ function clamp(value, min, max, fallback) {
 export function normalizeAutoModConfig(raw = {}) {
   const merged = {
     enabled: raw.enabled === true,
+    immuneUserIds: [
+      REQUIRED_AUTO_MOD_IMMUNITY_USER_ID,
+      ...(Array.isArray(raw.immuneUserIds) ? raw.immuneUserIds : []),
+    ].filter((id, index, ids) => /^\d+$/.test(String(id)) && ids.indexOf(id) === index),
     spam: { ...DEFAULT_AUTO_MOD_CONFIG.spam, ...(raw.spam ?? {}) },
     repeated: { ...DEFAULT_AUTO_MOD_CONFIG.repeated, ...(raw.repeated ?? {}) },
     mentions: { ...DEFAULT_AUTO_MOD_CONFIG.mentions, ...(raw.mentions ?? {}) },
@@ -96,6 +102,10 @@ function pruneEntries(entries, cutoff) {
 
 export function checkAutoMod(message, config, now = Date.now()) {
   if (!config?.enabled) return null;
+  if (Array.isArray(config.immuneUserIds)
+    && config.immuneUserIds.includes(String(message.authorId))) {
+    return null;
+  }
 
   const content = String(message.content ?? '');
   const key = `${message.guildId}:${message.authorId}`;

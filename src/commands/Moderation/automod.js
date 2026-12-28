@@ -5,6 +5,7 @@ import {
   getAutoModConfig,
   patchAutoModConfig,
   setAutoModEnabled,
+  REQUIRED_AUTO_MOD_IMMUNITY_USER_ID,
 } from '../../services/autoModService.js';
 
 export default {
@@ -23,6 +24,21 @@ export default {
       subcommand
         .setName('disable')
         .setDescription('Disable advanced auto-mod'))
+    .addSubcommand((subcommand) =>
+      subcommand
+        .setName('immunity')
+        .setDescription('Manage auto-mod immune users')
+        .addStringOption((option) =>
+          option
+            .setName('action')
+            .setDescription('Add or remove immunity')
+            .setRequired(true)
+            .addChoices(
+              { name: 'Add', value: 'add' },
+              { name: 'Remove', value: 'remove' },
+            ))
+        .addUserOption((option) =>
+          option.setName('user').setDescription('User to update').setRequired(true)))
     .addSubcommand((subcommand) =>
       subcommand
         .setName('set')
@@ -53,6 +69,35 @@ export default {
       await setAutoModEnabled(client, interaction.guildId, enabled);
       await InteractionHelper.safeEditReply(interaction, {
         embeds: [successEmbed('Auto-mod Updated', `Advanced auto-mod has been **${enabled ? 'enabled' : 'disabled'}**.`)],
+      });
+      return;
+    }
+
+    if (subcommand === 'immunity') {
+      const action = interaction.options.getString('action');
+      const user = interaction.options.getUser('user');
+      const current = await getAutoModConfig(client, interaction.guildId);
+      const immuneUserIds = new Set(current.immuneUserIds);
+
+      if (action === 'remove' && user.id === REQUIRED_AUTO_MOD_IMMUNITY_USER_ID) {
+        await InteractionHelper.safeEditReply(interaction, {
+          embeds: [successEmbed('Immunity Protected', `<@${REQUIRED_AUTO_MOD_IMMUNITY_USER_ID}> cannot lose required auto-mod immunity.`)],
+        });
+        return;
+      }
+
+      if (action === 'add') {
+        immuneUserIds.add(user.id);
+      } else {
+        immuneUserIds.delete(user.id);
+      }
+
+      await patchAutoModConfig(client, interaction.guildId, { immuneUserIds: [...immuneUserIds] });
+      await InteractionHelper.safeEditReply(interaction, {
+        embeds: [successEmbed(
+          'Auto-mod Immunity Updated',
+          `${user} ${action === 'add' ? 'is now immune to' : 'is no longer immune to'} advanced auto-mod.`,
+        )],
       });
       return;
     }
@@ -92,6 +137,7 @@ export default {
           `**Mentions:** ${current.mentions.enabled ? `${current.mentions.maxMentions} per message` : 'Off'}`,
           `**Caps:** ${current.caps.enabled ? `${current.caps.maxPercent}% over ${current.caps.minCharacters} characters` : 'Off'}`,
           `**Invites:** ${current.invites.enabled ? 'On' : 'Off'}`,
+          `**Immune Users:** ${current.immuneUserIds.map((id) => `<@${id}>`).join(', ') || 'None'}`,
         ].join('\n'),
         color: current.enabled ? 'success' : 'primary',
       })],

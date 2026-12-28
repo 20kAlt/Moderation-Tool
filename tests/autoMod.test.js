@@ -7,6 +7,7 @@ import {
   detectCaps,
   normalizeAutoModConfig,
   normalizeRepeatedContent,
+  REQUIRED_AUTO_MOD_IMMUNITY_USER_ID,
 } from '../src/services/autoModService.js';
 
 test('auto-mod normalizes thresholds and defaults', () => {
@@ -29,6 +30,18 @@ test('caps detection requires excessive uppercase letters', () => {
 
 test('repeated content uses normalized whitespace and casing', () => {
   assert.equal(normalizeRepeatedContent('  HELLO   World '), 'hello world');
+});
+
+test('required immune user is never auto-modded', () => {
+  const config = normalizeAutoModConfig({ enabled: true });
+  const message = {
+    guildId: 'guild-test',
+    authorId: REQUIRED_AUTO_MOD_IMMUNITY_USER_ID,
+    content: 'spam',
+    mentionCount: 0,
+  };
+  assert.equal(checkAutoMod(message, config, 1000), null);
+  assert.ok(config.immuneUserIds.includes(REQUIRED_AUTO_MOD_IMMUNITY_USER_ID));
 });
 
 test('spam detection triggers within its configured window', () => {
