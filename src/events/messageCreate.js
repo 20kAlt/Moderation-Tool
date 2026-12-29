@@ -193,7 +193,7 @@ async function handleAutoMod(message, client) {
         content: `<@${message.author.id}>`,
         embeds: [publicEmbed],
         allowedMentions: {
-          parse: ['users'],
+          parse: [],
           users: [message.author.id],
           repliedUser: false,
         },
