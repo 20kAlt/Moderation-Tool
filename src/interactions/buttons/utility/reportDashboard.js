@@ -220,11 +220,11 @@ export default [
         await submitted.reply({ content: 'A maximum of 5 report categories is supported.', ephemeral: true });
         return;
       }
+      const id = category.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || `category-${Date.now()}`;
       if (categories.some((entry) => entry.id === id)) {
         await submitted.reply({ content: 'That category already exists.', ephemeral: true });
         return;
       }
-      const id = category.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || `category-${Date.now()}`;
       await patchGuildConfig(client, interaction.guildId, {
         reportCategories: [...categories, { id, label: category, staffRoleIds }],
       });
