@@ -165,7 +165,14 @@ export const GuildConfigSchema = z
       enabled: z.boolean().default(true),
       channelId: z.string().nullable().default(null),
     }).optional(),
-    reportCategories: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
+    reportCategories: z.array(z.union([
+      z.string().trim().min(1).max(40),
+      z.object({
+        id: z.string().regex(/^[a-z0-9_-]{1,30}$/),
+        label: z.string().trim().min(1).max(40),
+        staffRoleIds: z.array(z.string()).max(10).default([]),
+      }),
+    ])).max(5).optional(),
     logging: LoggingConfigSchema.optional(),
     announcements: AnnouncementConfigSchema.optional(),
     ticketLogging: TicketLoggingSchema.optional(),

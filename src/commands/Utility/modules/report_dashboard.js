@@ -20,14 +20,19 @@ async function formatChannel(guild, channelId) {
 export async function buildReportDashboard(interaction, client) {
   const config = await getGuildConfig(client, interaction.guildId);
   const channelId = resolveLogChannel(config, 'reports');
-  const categories = config.reportCategories ?? ['Cheating', 'Harassment', 'Spam', 'Other'];
+  const rawCategories = config.reportCategories ?? ['Cheating', 'Harassment', 'Spam', 'Other'];
+  const categories = rawCategories.map((entry) => typeof entry === 'string'
+    ? { id: entry.toLowerCase().replace(/[^a-z0-9]+/g, '-'), label: entry, staffRoleIds: [] }
+    : entry);
   const embed = new EmbedBuilder()
     .setTitle('Player Report Dashboard')
     .setDescription(`Configure Discord player/user reports for **${interaction.guild.name}**.`)
     .setColor(0xED4245)
     .addFields(
       { name: 'Report Channel', value: await formatChannel(interaction.guild, channelId), inline: false },
-      { name: 'Report Categories', value: categories.map((category) => `• ${category}`).join('\n') || '`None`', inline: false },
+      { name: 'Report Categories', value: categories.map((category) =>
+        `• ${category.label} · ${category.staffRoleIds.length ? category.staffRoleIds.map((id) => `<@&${id}>`).join(', ') : '`No staff role`'}`)
+        .join('\n') || '`None`', inline: false },
       { name: 'Staff Review', value: 'Claim, Resolve, and Dismiss buttons are added to each report.', inline: false },
     )
     .setTimestamp();
@@ -47,6 +52,54 @@ export async function buildReportDashboard(interaction, client) {
       .setStyle(ButtonStyle.Secondary),
   );
   return { embed, components: [row] };
+}
+
+export async function buildReportCategoryMenu(interaction, client) {
+  const config = await getGuildConfig(client, interaction.guildId);
+  const rawCategories = config.reportCategories ?? ['Cheating', 'Harassment', 'Spam', 'Other'];
+  const categories = rawCategories.map((entry) => typeof entry === 'string'
+    ? { id: entry.toLowerCase().replace(/[^a-z0-9]+/g, '-'), label: entry, staffRoleIds: [] }
+    : entry);
+  const embed = new EmbedBuilder()
+    .setTitle('Report Category Configuration')
+    .setDescription('Add up to 5 categories. Each category has its own staff roles.')
+    .setColor(0xED4245)
+    .addFields(
+      {
+        name: 'Categories',
+        value: categories.map((category, index) =>
+          `${index + 1}. ${category.label} · ${category.staffRoleIds.length
+            ? category.staffRoleIds.map((id) => `<@&${id}>`).join(', ')
+            : '`No staff role`'}`)
+          .join('\n') || '`No categories`',
+        inline: false,
+      },
+    )
+    .setTimestamp();
+
+  const rows = [];
+  const categoryRow = new ActionRowBuilder();
+  categories.forEach((category) => {
+    categoryRow.addComponents(
+      new ButtonBuilder()
+        .setCustomId(`report_cat_edit:${category.id}`)
+        .setLabel(category.label.slice(0, 80))
+        .setStyle(ButtonStyle.Primary),
+    );
+  });
+  if (categoryRow.components.length) rows.push(categoryRow);
+  rows.push(new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId('report_cat_add')
+      .setLabel('Add Category')
+      .setStyle(ButtonStyle.Success)
+      .setDisabled(categories.length >= 5),
+    new ButtonBuilder()
+      .setCustomId('report_cat_back')
+      .setLabel('Back')
+      .setStyle(ButtonStyle.Secondary),
+  ));
+  return { embed, components: rows };
 }
 
 export default {

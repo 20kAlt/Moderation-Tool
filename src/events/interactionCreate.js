@@ -420,6 +420,7 @@ export default {
             || interaction.customId.startsWith('mod_dash_modal:')
             || interaction.customId.startsWith('report_dash_channel_modal')
             || interaction.customId.startsWith('report_dash_category_modal')
+            || interaction.customId.startsWith('report_panel_modal:')
           ) {
             logger.debug(`Skipping modal handler lookup for inline-awaited modal: ${interaction.customId}`, {
               event: 'interaction.modal.inline_skipped',

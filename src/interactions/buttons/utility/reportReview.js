@@ -1,6 +1,7 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits } from 'discord.js';
 import { InteractionHelper } from '../../../utils/interactionHelper.js';
 import { getReportConversation } from '../../../services/reportConversationService.js';
+import { getGuildConfig } from '../../../services/config/guildConfig.js';
 
 const ACTION_LABELS = {
   claim: 'Claimed',
@@ -32,8 +33,18 @@ export default {
     }
 
     const member = interaction.member;
+    const config = await getGuildConfig(client, interaction.guildId);
+    const rawCategories = config.reportCategories ?? ['Cheating', 'Harassment', 'Spam', 'Other'];
+    const categories = rawCategories.map((entry) => typeof entry === 'string'
+      ? { id: entry.toLowerCase().replace(/[^a-z0-9]+/g, '-'), label: entry, staffRoleIds: [] }
+      : entry);
+    const categoryLabel = interaction.message.embeds[0]?.description?.match(/\*\*Category:\*\* ([^\n]+)/)?.[1];
+    const category = categories.find((entry) => entry.label === categoryLabel);
+    const hasCategoryRole = category?.staffRoleIds?.some((roleId) =>
+      member?.roles?.cache?.has(roleId));
     const canReview = member?.permissions?.has?.(PermissionFlagsBits.ManageGuild)
-      || member?.permissions?.has?.(PermissionFlagsBits.ModerateMembers);
+      || member?.permissions?.has?.(PermissionFlagsBits.ModerateMembers)
+      || hasCategoryRole;
     if (!canReview) {
       return InteractionHelper.safeReply(interaction, {
         content: 'You need Manage Server or Moderate Members permission to review reports.',
