@@ -6,6 +6,7 @@ import { reconcileTicketPanels, reconcileVerificationPanels, reconcileReactionRo
 import { reconcileLevelRoles } from "../services/leveling/levelRoleSyncService.js";
 import { initRiffyAfterReady } from "../services/music/riffySetup.js";
 import { resumePolls } from "../services/pollService.js";
+import { restoreAutoModEnabled } from "../services/autoModService.js";
 
 export default {
   name: Events.ClientReady,
@@ -24,6 +25,17 @@ export default {
       }
 
       await resumePolls(client);
+
+      let autoModRestored = 0;
+      for (const guild of client.guilds.cache.values()) {
+        try {
+          await restoreAutoModEnabled(client, guild.id);
+          autoModRestored += 1;
+        } catch (error) {
+          logger.error(`Failed to restore auto-mod state for guild ${guild.id}:`, error);
+        }
+      }
+      startupLog(`Auto-mod state restored for ${autoModRestored} guild(s)`);
 
       const reconciliationSummary = await reconcileReactionRoleMessages(client);
       startupLog(

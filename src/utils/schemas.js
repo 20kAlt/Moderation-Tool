@@ -108,6 +108,7 @@ const AutoModRuleSchema = z.object({
 const AutoModConfigSchema = z
   .object({
     enabled: z.boolean().default(false),
+    strictnessVersion: z.number().int().min(0).max(1).default(0),
     immuneUserIds: z.array(z.string().regex(/^\d+$/)).max(100).default(['1500364510412673114']),
     spam: AutoModRuleSchema.extend({
       maxMessages: z.number().int().min(2).max(20).default(5),
@@ -128,6 +129,7 @@ const AutoModConfigSchema = z
   })
   .default({
     enabled: false,
+    strictnessVersion: 0,
     immuneUserIds: ['1500364510412673114'],
     spam: { enabled: true, maxMessages: 5, windowSeconds: 8, action: 'delete' },
     repeated: { enabled: true, maxRepeats: 3, windowSeconds: 15, action: 'delete' },

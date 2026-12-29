@@ -172,13 +172,22 @@ async function handleAutoMod(message, client) {
       : `You received auto-mod warning ${warningState.warningNumber}/3 for **${detected.rule}**. Warnings stack per rule; 3 warnings trigger a timeout. Timeout durations escalate 5m → 10m → 15m and can stack.`;
     await message.author.send({ content: dmText }).catch(() => {});
 
+    const publicStatus = warningState.shouldTimeout
+      ? timeoutApplied
+        ? `Timeout applied: ${warningState.timeoutMinutes} minutes.`
+        : 'Timeout could not be applied.'
+      : 'Three warnings for this rule trigger a timeout.';
     await message.channel.send({
       embeds: [createEmbed({
         title: 'Auto-mod action',
-        description: `A message from ${message.author} was removed for ${detected.rule} filtering.`,
+        description: `Auto-mod notice: <@${message.author.id}> received warning ${warningState.warningNumber}/3 for **${detected.rule}**. ${publicStatus}`,
         color: 'warning',
       })],
-      allowedMentions: { parse: [], repliedUser: false },
+      allowedMentions: {
+        parse: ['users'],
+        users: [message.author.id],
+        repliedUser: false,
+      },
     }).catch(() => {});
 
     logger.warn(`Auto-mod ${detected.rule} action triggered for ${message.author.tag} in guild ${message.guild.id}`);

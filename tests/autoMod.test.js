@@ -20,7 +20,24 @@ test('auto-mod normalizes thresholds and defaults', () => {
 test('invite detection recognizes common Discord invite formats', () => {
   assert.equal(containsInvite('join us at discord.gg/example'), true);
   assert.equal(containsInvite('https://discord.com/invite/example'), true);
+  assert.equal(containsInvite('join discord dot gg / example'), true);
+  assert.equal(containsInvite('join discord[.]gg/example'), true);
   assert.equal(containsInvite('this is a normal message'), false);
+});
+
+test('strict defaults migrate old default thresholds', () => {
+  const config = normalizeAutoModConfig({
+    enabled: true,
+    spam: { maxMessages: 5, windowSeconds: 8 },
+    repeated: { maxRepeats: 3, windowSeconds: 15 },
+    mentions: { maxMentions: 5 },
+    caps: { maxPercent: 70 },
+  });
+  assert.equal(config.spam.maxMessages, 3);
+  assert.equal(config.repeated.maxRepeats, 2);
+  assert.equal(config.mentions.maxMentions, 3);
+  assert.equal(config.caps.maxPercent, 60);
+  assert.equal(config.strictnessVersion, 1);
 });
 
 test('caps detection requires excessive uppercase letters', () => {

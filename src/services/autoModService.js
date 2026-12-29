@@ -6,14 +6,16 @@ const recentMessages = new Map();
 const repeatedMessages = new Map();
 export const REQUIRED_AUTO_MOD_IMMUNITY_USER_ID = '1500364510412673114';
 const AUTO_MOD_STATE_KEY = (guildId) => `automod_warning_state_${guildId}`;
+const AUTO_MOD_ENABLED_KEY = (guildId) => `automod_enabled_${guildId}`;
 
 const DEFAULT_AUTO_MOD_CONFIG = {
   enabled: false,
+  strictnessVersion: 1,
   immuneUserIds: [REQUIRED_AUTO_MOD_IMMUNITY_USER_ID],
-  spam: { enabled: true, maxMessages: 5, windowSeconds: 8, action: 'delete' },
-  repeated: { enabled: true, maxRepeats: 3, windowSeconds: 15, action: 'delete' },
-  mentions: { enabled: true, maxMentions: 5, action: 'delete' },
-  caps: { enabled: true, minCharacters: 12, maxPercent: 70, action: 'delete' },
+  spam: { enabled: true, maxMessages: 3, windowSeconds: 8, action: 'delete' },
+  repeated: { enabled: true, maxRepeats: 2, windowSeconds: 15, action: 'delete' },
+  mentions: { enabled: true, maxMentions: 3, action: 'delete' },
+  caps: { enabled: true, minCharacters: 12, maxPercent: 60, action: 'delete' },
   invites: { enabled: true, action: 'delete' },
 };
 
@@ -23,16 +25,30 @@ function clamp(value, min, max, fallback) {
 }
 
 export function normalizeAutoModConfig(raw = {}) {
+  const oldDefaults = raw.strictnessVersion === undefined || raw.strictnessVersion < 1;
+  const spam = { ...DEFAULT_AUTO_MOD_CONFIG.spam, ...(raw.spam ?? {}) };
+  const repeated = { ...DEFAULT_AUTO_MOD_CONFIG.repeated, ...(raw.repeated ?? {}) };
+  const mentions = { ...DEFAULT_AUTO_MOD_CONFIG.mentions, ...(raw.mentions ?? {}) };
+  const caps = { ...DEFAULT_AUTO_MOD_CONFIG.caps, ...(raw.caps ?? {}) };
+
+  if (oldDefaults) {
+    if (raw.spam?.maxMessages === 5) spam.maxMessages = 3;
+    if (raw.repeated?.maxRepeats === 3) repeated.maxRepeats = 2;
+    if (raw.mentions?.maxMentions === 5) mentions.maxMentions = 3;
+    if (raw.caps?.maxPercent === 70) caps.maxPercent = 60;
+  }
+
   const merged = {
     enabled: raw.enabled === true,
+    strictnessVersion: 1,
     immuneUserIds: [
       REQUIRED_AUTO_MOD_IMMUNITY_USER_ID,
       ...(Array.isArray(raw.immuneUserIds) ? raw.immuneUserIds : []),
     ].filter((id, index, ids) => /^\d+$/.test(String(id)) && ids.indexOf(id) === index),
-    spam: { ...DEFAULT_AUTO_MOD_CONFIG.spam, ...(raw.spam ?? {}) },
-    repeated: { ...DEFAULT_AUTO_MOD_CONFIG.repeated, ...(raw.repeated ?? {}) },
-    mentions: { ...DEFAULT_AUTO_MOD_CONFIG.mentions, ...(raw.mentions ?? {}) },
-    caps: { ...DEFAULT_AUTO_MOD_CONFIG.caps, ...(raw.caps ?? {}) },
+    spam,
+    repeated,
+    mentions,
+    caps,
     invites: { ...DEFAULT_AUTO_MOD_CONFIG.invites, ...(raw.invites ?? {}) },
   };
 
@@ -59,7 +75,20 @@ export async function getAutoModConfig(client, guildId) {
 
 export async function setAutoModEnabled(client, guildId, enabled) {
   await patchGuildConfig(client, guildId, { autoMod: { enabled: enabled === true } });
+  await setInDb(AUTO_MOD_ENABLED_KEY(guildId), enabled === true);
   return getAutoModConfig(client, guildId);
+}
+
+export async function restoreAutoModEnabled(client, guildId) {
+  const durableEnabled = await getFromDb(AUTO_MOD_ENABLED_KEY(guildId), null);
+  if (durableEnabled === null) {
+    const current = await getAutoModConfig(client, guildId);
+    await setInDb(AUTO_MOD_ENABLED_KEY(guildId), current.enabled);
+    return current.enabled;
+  }
+
+  await patchGuildConfig(client, guildId, { autoMod: { enabled: durableEnabled === true } });
+  return durableEnabled === true;
 }
 
 export async function patchAutoModConfig(client, guildId, patch) {
@@ -95,7 +124,13 @@ export function detectCaps(content, maxPercent = 70) {
 }
 
 export function containsInvite(content) {
-  return /(?:discord(?:\.gg|app\.com\/invite|\.com\/invite)\/[^\s]+)/i.test(String(content));
+  const normalized = String(content)
+    .toLowerCase()
+    .replace(/\u200B|\u200C|\u200D/g, '')
+    .replace(/\(dot\)|\[dot\]|dot/g, '.')
+    .replace(/\[\.\]/g, '.')
+    .replace(/\s+/g, '');
+  return /(?:discord(?:\.gg\/[^\s]+|app\.com\/invite\/[^\s]+|\.com\/invite\/[^\s]+))/i.test(normalized);
 }
 
 function pruneEntries(entries, cutoff) {

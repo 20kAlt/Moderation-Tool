@@ -18,6 +18,7 @@ export const GUILD_CONFIG_DEFAULTS = {
     },
     autoMod: {
         enabled: false,
+        strictnessVersion: 1,
         immuneUserIds: ['1500364510412673114'],
         spam: { enabled: true, maxMessages: 5, windowSeconds: 8, action: 'delete' },
         repeated: { enabled: true, maxRepeats: 3, windowSeconds: 15, action: 'delete' },
