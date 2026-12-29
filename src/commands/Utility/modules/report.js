@@ -7,6 +7,7 @@ import { replyUserError, ErrorTypes } from '../../../utils/errorHandler.js';
 import { logger } from '../../../utils/logger.js';
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
 import { randomUUID } from 'crypto';
+import { runReporterConversation, saveReportConversation } from '../../../services/reportConversationService.js';
 
 export default {
     async execute(interaction, config, client) {
@@ -18,6 +19,7 @@ export default {
 
         const targetUser = interaction.options.getUser('user');
         const reason = interaction.options.getString('reason');
+        const category = interaction.options.getString('category')?.trim() || 'Other';
         const guildId = interaction.guildId;
 
         const guildConfig = await getGuildConfig(client, guildId);
@@ -47,7 +49,7 @@ export default {
                 .setStyle(ButtonStyle.Secondary),
         );
 
-        await logEvent({
+        const reportMessage = await logEvent({
             client,
             guildId,
             eventType: EVENT_TYPES.REPORT_FILE,
@@ -58,6 +60,7 @@ export default {
                 lines: [
                     formatLogLine('Report ID', `\`${reportId}\``),
                     formatLogLine('Status', 'Open'),
+                    formatLogLine('Category', category),
                     formatLogLine('Reported User', `${targetUser.tag} (\`${targetUser.id}\`)`),
                     formatLogLine('Reported By', `${interaction.user.tag} (\`${interaction.user.id}\`)`),
                     formatLogLine('Channel', interaction.channel.toString()),
@@ -68,10 +71,57 @@ export default {
             },
         });
 
+        void (async () => {
+          const conversation = await runReporterConversation({
+            user: interaction.user,
+            guild: interaction.guild,
+            reportId,
+            category,
+            targetUser,
+            reason,
+          });
+          if (!conversation.delivered) {
+            await saveReportConversation(guildId, reportId, {
+              reportId,
+              userId: interaction.user.id,
+              targetUserId: targetUser.id,
+              category,
+              originalReason: reason,
+              responses: [],
+              completed: false,
+              fallback: conversation.fallback,
+            });
+          }
+
+          if (conversation.delivered && conversation.responses.length > 0) {
+            const currentEmbed = reportMessage?.embeds?.[0];
+            if (currentEmbed) {
+              const responseLines = conversation.responses
+                .map((entry) => `**${entry.question}:** ${entry.answer}`)
+                .join('\n\n');
+              const embed = currentEmbed.toJSON();
+              embed.description = `${embed.description ?? ''}\n\n**DM Conversation:**\n${responseLines}`.slice(0, 4096);
+              await reportMessage.edit({ embeds: [embed] }).catch(() => {});
+            }
+          }
+
+          if (conversation.completed && reportMessage?.channel) {
+            await reportMessage.channel.send({
+              content: interaction.guild.ownerId
+                ? `<@${interaction.guild.ownerId}> Report ${reportId} DM conversation complete.`
+                : `Report ${reportId} DM conversation complete.`,
+              allowedMentions: {
+                parse: [],
+                users: interaction.guild.ownerId ? [interaction.guild.ownerId] : [],
+              },
+            }).catch(() => {});
+          }
+        })();
+
         await InteractionHelper.safeEditReply(interaction, {
             embeds: [createEmbed({
                 title: 'Report Submitted',
-                description: `Your report against **${targetUser.tag}** has been successfully filed and sent to the moderation team. Thank you!`,
+                description: `Your report against **${targetUser.tag}** was filed. The bot will DM you if available for an automated evidence/details conversation. Otherwise staff will review the original report.`,
             })],
         });
 

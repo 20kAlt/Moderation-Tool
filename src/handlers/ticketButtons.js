@@ -112,7 +112,9 @@ const createTicketHandler = {
         tryout: 'Tryout',
         other: 'Other',
       };
-      const ticketType = ticketTypes[args[0]] || 'General Support';
+      const config = await getGuildConfig(client, interaction.guildId);
+      const customType = config.ticketTypes?.find((type) => type.id === args[0]);
+      const ticketType = customType?.label || ticketTypes[args[0]] || 'General Support';
 
       const rateLimitKey = `${interaction.guildId}:${interaction.user.id}:create_ticket`;
       const allowed = await checkRateLimit(rateLimitKey, 3, 60000);
@@ -121,7 +123,6 @@ const createTicketHandler = {
         return;
       }
 
-      const config = await getGuildConfig(client, interaction.guildId);
       const maxTicketsPerUser = config.maxTicketsPerUser || 3;
       
       const { getUserTicketCount } = await import('../services/ticket.js');
@@ -173,7 +174,8 @@ const createTicketModalHandler = {
         tryout: 'Tryout',
         other: 'Other',
       };
-      const ticketType = ticketTypes[args[0]] || 'General Support';
+      const customType = config.ticketTypes?.find((type) => type.id === args[0]);
+      const ticketType = customType?.label || ticketTypes[args[0]] || 'General Support';
       
       const { channel } = await createTicket(
         interaction.guild,

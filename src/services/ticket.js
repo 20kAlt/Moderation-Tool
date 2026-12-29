@@ -130,7 +130,7 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
       });
     }
     
-    const typePrefix = String(ticketType)
+    const typePrefix = ticketType === 'General Support' ? '' : String(ticketType)
       .toLowerCase()
       .replace(/[^a-z0-9_-]+/g, '-')
       .replace(/^-+|-+$/g, '')

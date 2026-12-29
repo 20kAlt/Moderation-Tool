@@ -1,5 +1,6 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits } from 'discord.js';
 import { InteractionHelper } from '../../../utils/interactionHelper.js';
+import { getReportConversation } from '../../../services/reportConversationService.js';
 
 const ACTION_LABELS = {
   claim: 'Claimed',
@@ -41,6 +42,7 @@ export default {
     }
 
     await interaction.deferUpdate();
+    const conversation = await getReportConversation(interaction.guildId, reportId);
 
     const status = action === 'claim'
       ? `Claimed by ${interaction.user}`
@@ -68,5 +70,12 @@ export default {
       embeds: embed ? [embed] : interaction.message.embeds,
       components: [row],
     });
+
+    if (conversation?.userId) {
+      const user = await interaction.client.users.fetch(conversation.userId).catch(() => null);
+      await user?.send({
+        content: `Your report **${reportId}** was ${status.toLowerCase()} by a staff member.`,
+      }).catch(() => {});
+    }
   },
 };

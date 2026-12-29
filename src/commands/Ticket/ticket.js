@@ -169,6 +169,14 @@ description: panelMessage,
                     .setLabel("Other")
                     .setStyle(ButtonStyle.Secondary)
                     .setEmoji("❓"),
+                ...(existingConfig.ticketTypes ?? []).slice(0, 2).map((type) => {
+                    const button = new ButtonBuilder()
+                        .setCustomId(`create_ticket:${type.id}`)
+                        .setLabel(type.label)
+                        .setStyle(ButtonStyle.Secondary);
+                    if (type.emoji) button.setEmoji(type.emoji);
+                    return button;
+                }),
             );
 
             try {

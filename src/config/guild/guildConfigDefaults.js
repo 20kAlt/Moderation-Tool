@@ -16,6 +16,7 @@ export const GUILD_CONFIG_DEFAULTS = {
         enabled: true,
         words: [],
     },
+    ticketTypes: [],
     autoMod: {
         enabled: false,
         strictnessVersion: 1,
@@ -30,6 +31,7 @@ export const GUILD_CONFIG_DEFAULTS = {
         enabled: true,
         channelId: null,
     },
+    reportCategories: ['Cheating', 'Harassment', 'Spam', 'Other'],
     sessionBoard: {
         enabled: false,
         apiKey: null,

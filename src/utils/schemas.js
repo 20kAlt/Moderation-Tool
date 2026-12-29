@@ -155,11 +155,17 @@ export const GuildConfigSchema = z
     disabledCommands: z.record(z.boolean()).optional(),
     disabledCategories: z.record(z.boolean()).optional(),
     wordBlocker: WordBlockerConfigSchema.optional(),
+    ticketTypes: z.array(z.object({
+      id: z.string().regex(/^[a-z0-9_-]{1,30}$/),
+      label: z.string().trim().min(1).max(80),
+      emoji: z.string().max(32).nullable().optional(),
+    })).max(2).optional(),
     autoMod: AutoModConfigSchema.optional(),
     appeals: z.object({
       enabled: z.boolean().default(true),
       channelId: z.string().nullable().default(null),
     }).optional(),
+    reportCategories: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
     logging: LoggingConfigSchema.optional(),
     announcements: AnnouncementConfigSchema.optional(),
     ticketLogging: TicketLoggingSchema.optional(),

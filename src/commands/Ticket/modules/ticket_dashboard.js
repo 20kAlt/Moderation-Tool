@@ -66,6 +66,12 @@ function buildButtonRow(guildConfig, guildId, disabled = false, panelStatus = nu
             .setStyle(ButtonStyle.Danger)
             .setEmoji('🗑️')
             .setDisabled(disabled),
+        new ButtonBuilder()
+            .setCustomId(`ticket_cfg_types_${guildId}`)
+            .setLabel('Manage Ticket Types')
+            .setStyle(ButtonStyle.Primary)
+            .setEmoji('🎫')
+            .setDisabled(disabled),
     );
 
     return new ActionRowBuilder().addComponents(buttons);
@@ -87,7 +93,7 @@ function buildPanelEmbed(config) {
 }
 
 function buildPanelButtonRow(config) {
-    return new ActionRowBuilder().addComponents(
+    const buttons = [
         new ButtonBuilder()
             .setCustomId('create_ticket:general')
             .setLabel(config.ticketButtonLabel || 'General Support')
@@ -103,7 +109,18 @@ function buildPanelButtonRow(config) {
             .setLabel('Other')
             .setStyle(ButtonStyle.Secondary)
             .setEmoji('❓'),
-    );
+    ];
+
+    for (const type of (config.ticketTypes ?? []).slice(0, 2)) {
+        const customButton = new ButtonBuilder()
+            .setCustomId(`create_ticket:${type.id}`)
+            .setLabel(type.label)
+            .setStyle(ButtonStyle.Secondary);
+        if (type.emoji) customButton.setEmoji(type.emoji);
+        buttons.push(customButton);
+    }
+
+    return new ActionRowBuilder().addComponents(buttons);
 }
 
 async function repostTicketPanel(client, guild, guildConfig, guildId) {
@@ -149,6 +166,9 @@ function buildDashboardEmbed(config, guild, panelStatus = null, ticketStats = nu
     const panelMsg = `\`${rawMsg.length > 60 ? rawMsg.substring(0, 60) + '…' : rawMsg}\``;
     const panelTitle = `\`${config.ticketPanelTitle || 'Support Tickets'}\``;
     const btnLabel = `\`${config.ticketButtonLabel || 'Create Ticket'}\``;
+    const ticketTypes = (config.ticketTypes ?? []).length
+        ? (config.ticketTypes ?? []).map((type) => `${type.emoji ? `${type.emoji} ` : ''}${type.label} (\`${type.id}\`)`).join('\n')
+        : '`No custom types`';
 
     let panelStatusValue = formatPanelStatusField(panelStatus);
 
@@ -173,6 +193,7 @@ function buildDashboardEmbed(config, guild, panelStatus = null, ticketStats = nu
             { name: 'Panel Message', value: panelMsg, inline: false },
             { name: 'Panel Title', value: panelTitle, inline: true },
             { name: 'Button Label', value: btnLabel, inline: true },
+            { name: 'Custom Ticket Types', value: ticketTypes, inline: false },
             { name: 'Max Tickets/User', value: String(config.maxTicketsPerUser || 3), inline: true },
             { name: 'DM on Close', value: config.dmOnClose !== false ? 'Enabled' : 'Disabled', inline: true },
             { name: 'Ticket Logs Channel', value: ticketLogsChannel, inline: true },
@@ -516,7 +537,8 @@ export default {
                     customId === `ticket_cfg_repost_${guildId}` ||
                     customId === `ticket_cfg_dm_toggle_${guildId}` ||
                     customId === `ticket_cfg_staff_role_btn_${guildId}` ||
-                    customId === `ticket_cfg_delete_${guildId}`,
+                    customId === `ticket_cfg_delete_${guildId}` ||
+                    customId === `ticket_cfg_types_${guildId}`,
                 onSelect: async (selectInteraction) => {
                     const selectedOption = selectInteraction.values[0];
                     switch (selectedOption) {
@@ -558,6 +580,8 @@ export default {
                         await handleStaffRole(btnInteraction, interaction, guildConfig, guildId, client);
                     } else if (btnInteraction.customId === `ticket_cfg_delete_${guildId}`) {
                         await handleDeleteSystem(btnInteraction, interaction, guildConfig, guildId, client);
+                    } else if (btnInteraction.customId === `ticket_cfg_types_${guildId}`) {
+                        await handleTicketTypes(btnInteraction, interaction, guildConfig, guildId, client);
                     }
                 },
             });
@@ -627,6 +651,91 @@ async function handlePanelMessage(selectInteraction, rootInteraction, guildConfi
     });
 
     await refreshDashboard(rootInteraction, guildConfig, guildId, client);
+}
+
+async function handleTicketTypes(btnInteraction, rootInteraction, guildConfig, guildId, client) {
+    const modal = new ModalBuilder()
+        .setCustomId('ticket_cfg_types_modal')
+        .setTitle('Manage Custom Ticket Types')
+        .addComponents(
+            new ActionRowBuilder().addComponents(
+                new TextInputBuilder()
+                    .setCustomId('action')
+                    .setLabel('Action: add or remove')
+                    .setStyle(TextInputStyle.Short)
+                    .setRequired(true)
+                    .setPlaceholder('add'),
+            ),
+            new ActionRowBuilder().addComponents(
+                new TextInputBuilder()
+                    .setCustomId('type_id')
+                    .setLabel('Type ID')
+                    .setStyle(TextInputStyle.Short)
+                    .setRequired(true)
+                    .setPlaceholder('billing'),
+            ),
+            new ActionRowBuilder().addComponents(
+                new TextInputBuilder()
+                    .setCustomId('label')
+                    .setLabel('Button Label (add only)')
+                    .setStyle(TextInputStyle.Short)
+                    .setRequired(false)
+                    .setPlaceholder('Billing Support'),
+            ),
+            new ActionRowBuilder().addComponents(
+                new TextInputBuilder()
+                    .setCustomId('emoji')
+                    .setLabel('Emoji (add only)')
+                    .setStyle(TextInputStyle.Short)
+                    .setRequired(false)
+                    .setPlaceholder('💳'),
+            ),
+        );
+
+    await btnInteraction.showModal(modal);
+    const submitted = await btnInteraction.awaitModalSubmit({
+        time: 120000,
+        filter: (modalInteraction) => modalInteraction.user.id === btnInteraction.user.id
+            && modalInteraction.customId === 'ticket_cfg_types_modal',
+    }).catch(() => null);
+    if (!submitted) return;
+
+    const action = submitted.fields.getTextInputValue('action').trim().toLowerCase();
+    const rawId = submitted.fields.getTextInputValue('type_id').trim().toLowerCase();
+    const typeId = rawId.replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30);
+    const label = submitted.fields.getTextInputValue('label').trim();
+    const emoji = submitted.fields.getTextInputValue('emoji').trim() || null;
+    const currentTypes = Array.isArray(guildConfig.ticketTypes) ? guildConfig.ticketTypes : [];
+
+    if (!['add', 'remove'].includes(action) || !typeId) {
+        await submitted.reply({ content: 'Use action `add` or `remove` and provide a valid type ID.', ephemeral: true });
+        return;
+    }
+
+    if (action === 'remove') {
+        guildConfig.ticketTypes = currentTypes.filter((type) => type.id !== typeId);
+    } else {
+        if (!label) {
+            await submitted.reply({ content: 'A button label is required when adding a ticket type.', ephemeral: true });
+            return;
+        }
+        if (currentTypes.some((type) => type.id === typeId)) {
+            await submitted.reply({ content: 'That ticket type ID already exists.', ephemeral: true });
+            return;
+        }
+        if (currentTypes.length >= 2) {
+            await submitted.reply({ content: 'The panel supports up to 2 custom ticket types.', ephemeral: true });
+            return;
+        }
+        guildConfig.ticketTypes = [...currentTypes, { id: typeId, label: label.slice(0, 80), emoji }];
+    }
+
+    await setGuildConfig(client, guildId, guildConfig);
+    await repostTicketPanel(client, rootInteraction.guild, guildConfig, guildId);
+    await submitted.reply({
+        content: `Ticket type **${typeId}** was ${action === 'add' ? 'added' : 'removed'} and the panel was reposted.`,
+        ephemeral: true,
+    });
 }
 
 async function handlePanelTitle(selectInteraction, rootInteraction, guildConfig, guildId, client) {

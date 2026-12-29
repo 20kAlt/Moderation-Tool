@@ -26,8 +26,19 @@ export default {
                         .setDescription('The reason for the report (be detailed).')
                         .setRequired(true)
                         .setMaxLength(500),
+                )
+                .addStringOption(option =>
+                    option
+                        .setName('category')
+                        .setDescription('Report category, for example Cheating, Harassment, Spam, or Other.')
+                        .setRequired(false)
+                        .setMaxLength(40),
                 ),
         )
+        .addSubcommand(subcommand =>
+            subcommand
+                .setName('dashboard')
+                .setDescription('Open the player report configuration dashboard.'))
         .addSubcommand(subcommand =>
             subcommand
                 .setName('setchannel')
@@ -51,6 +62,11 @@ export default {
 
         if (subcommand === 'setchannel') {
             return await reportSetchannel.execute(interaction, config, client);
+        }
+
+        if (subcommand === 'dashboard') {
+            const { default: dashboard } = await import('./modules/report_dashboard.js');
+            return await dashboard.execute(interaction, config, client);
         }
 
         return await replyUserError(interaction, { type: ErrorTypes.UNKNOWN, message: 'Unknown subcommand.' });
