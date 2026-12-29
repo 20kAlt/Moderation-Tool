@@ -9,6 +9,7 @@ import { getGuildConfig } from '../../../services/config/guildConfig.js';
 import { resolveLogChannel } from '../../../services/loggingService.js';
 import { InteractionHelper } from '../../../utils/interactionHelper.js';
 import { replyUserError, ErrorTypes } from '../../../utils/errorHandler.js';
+import { normalizeReportCategories } from '../../../services/reportCategoryService.js';
 
 async function formatChannel(guild, channelId) {
   if (!channelId) return '`Not configured`';
@@ -20,10 +21,7 @@ async function formatChannel(guild, channelId) {
 export async function buildReportDashboard(interaction, client) {
   const config = await getGuildConfig(client, interaction.guildId);
   const channelId = resolveLogChannel(config, 'reports');
-  const rawCategories = config.reportCategories ?? ['Cheating', 'Harassment', 'Spam', 'Other'];
-  const categories = rawCategories.map((entry) => typeof entry === 'string'
-    ? { id: entry.toLowerCase().replace(/[^a-z0-9]+/g, '-'), label: entry, staffRoleIds: [] }
-    : entry);
+  const categories = normalizeReportCategories(config.reportCategories);
   const embed = new EmbedBuilder()
     .setTitle('Player Report Dashboard')
     .setDescription(`Configure Discord player/user reports for **${interaction.guild.name}**.`)
@@ -60,10 +58,7 @@ export async function buildReportDashboard(interaction, client) {
 
 export async function buildReportCategoryMenu(interaction, client) {
   const config = await getGuildConfig(client, interaction.guildId);
-  const rawCategories = config.reportCategories ?? ['Cheating', 'Harassment', 'Spam', 'Other'];
-  const categories = rawCategories.map((entry) => typeof entry === 'string'
-    ? { id: entry.toLowerCase().replace(/[^a-z0-9]+/g, '-'), label: entry, staffRoleIds: [] }
-    : entry);
+  const categories = normalizeReportCategories(config.reportCategories);
   const embed = new EmbedBuilder()
     .setTitle('Report Category Configuration')
     .setDescription('Add up to 5 categories. Each category has its own staff roles.')

@@ -422,6 +422,7 @@ export default {
             || interaction.customId.startsWith('report_dash_category_modal')
             || interaction.customId.startsWith('report_panel_modal:')
             || interaction.customId.startsWith('report_dash_category_modal:')
+            || interaction.customId.startsWith('report_close_modal:')
           ) {
             logger.debug(`Skipping modal handler lookup for inline-awaited modal: ${interaction.customId}`, {
               event: 'interaction.modal.inline_skipped',

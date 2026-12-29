@@ -1,6 +1,7 @@
 import {
   ChannelSelectMenuBuilder,
   ChannelType,
+  EmbedBuilder,
   LabelBuilder,
   ModalBuilder,
   PermissionFlagsBits,
@@ -15,6 +16,10 @@ import { buildReportDashboard, buildReportCategoryMenu } from '../../../commands
 import { InteractionHelper } from '../../../utils/interactionHelper.js';
 import report from '../../../commands/Utility/modules/report.js';
 import { sendReportPanel } from '../../../services/reportPanelService.js';
+import { createPrivateReportChannel } from '../../../services/privateReportService.js';
+import { normalizeReportCategories } from '../../../services/reportCategoryService.js';
+import { randomUUID } from 'crypto';
+import { getReportConversation, saveReportConversation } from '../../../services/reportConversationService.js';
 
 async function refresh(interaction, client) {
   const view = await buildReportDashboard(interaction, client);
@@ -24,14 +29,109 @@ async function refresh(interaction, client) {
 
 export default [
   {
+    name: 'report_close',
+    async execute(interaction, client, args) {
+      const reportId = args[0];
+      const conversation = await getReportConversation(interaction.guildId, reportId);
+      if (!conversation) {
+        return InteractionHelper.safeReply(interaction, { content: 'Report data could not be found.', ephemeral: true });
+      }
+      const config = await getGuildConfig(client, interaction.guildId);
+      const categories = normalizeReportCategories(config.reportCategories);
+      const category = categories.find((entry) => entry.label === conversation.category);
+      const hasCategoryRole = category?.staffRoleIds?.some((roleId) =>
+        interaction.member?.roles?.cache?.has(roleId));
+      const canClose = interaction.member?.permissions?.has?.(PermissionFlagsBits.ManageGuild)
+        || interaction.member?.permissions?.has?.(PermissionFlagsBits.ModerateMembers)
+        || hasCategoryRole;
+      if (!canClose) {
+        return InteractionHelper.safeReply(interaction, { content: 'You do not have permission to close this report.', ephemeral: true });
+      }
+
+      const actionInput = new TextInputBuilder()
+        .setCustomId('action')
+        .setStyle(TextInputStyle.Short)
+        .setRequired(true)
+        .setPlaceholder('resolved')
+        .setValue('resolved');
+      const notesInput = new TextInputBuilder()
+        .setCustomId('notes')
+        .setStyle(TextInputStyle.Paragraph)
+        .setRequired(true)
+        .setPlaceholder('Final decision and staff notes');
+      const modal = new ModalBuilder()
+        .setCustomId(`report_close_modal:${reportId}`)
+        .setTitle('Close Report')
+        .addLabelComponents(
+          new LabelBuilder().setLabel('Outcome (resolved or dismissed)').setTextInputComponent(actionInput),
+          new LabelBuilder().setLabel('Staff Notes').setTextInputComponent(notesInput),
+        );
+      await interaction.showModal(modal);
+      const submitted = await interaction.awaitModalSubmit({
+        time: 120000,
+        filter: (modalInteraction) => modalInteraction.user.id === interaction.user.id
+          && modalInteraction.customId === `report_close_modal:${reportId}`,
+      }).catch(() => null);
+      if (!submitted) return;
+      const outcome = submitted.fields.getTextInputValue('action').trim().toLowerCase();
+      const notes = submitted.fields.getTextInputValue('notes').trim();
+      if (!['resolved', 'dismissed'].includes(outcome)) {
+        await submitted.reply({ content: 'Use `resolved` or `dismissed`.', ephemeral: true });
+        return;
+      }
+
+      const channel = await interaction.guild.channels.fetch(conversation.channelId).catch(() => null);
+      if (channel?.isTextBased()) {
+        await channel.setName(`closed-report-${reportId}`).catch(() => {});
+        await channel.permissionOverwrites.edit(conversation.userId, {
+          ViewChannel: false,
+        }).catch(() => {});
+        await channel.send({
+          embeds: [new EmbedBuilder()
+            .setTitle('Report Closed')
+            .setDescription([
+              `**Outcome:** ${outcome}`,
+              `**Closed by:** ${interaction.user}`,
+              `**Staff Notes:** ${notes}`,
+            ].join('\n'))
+            .setColor(outcome === 'resolved' ? 0x3BA55D : 0xED4245)],
+        }).catch(() => {});
+      }
+
+      await saveReportConversation(interaction.guildId, reportId, {
+        ...conversation,
+        status: outcome,
+        closedBy: interaction.user.id,
+        closedAt: new Date().toISOString(),
+        staffNotes: notes,
+      });
+
+      if (conversation.reportChannelId && conversation.reportMessageId) {
+        const reportChannel = await interaction.guild.channels.fetch(conversation.reportChannelId).catch(() => null);
+        const reportMessage = await reportChannel?.messages?.fetch(conversation.reportMessageId).catch(() => null);
+        if (reportMessage?.embeds?.[0]) {
+          const embed = reportMessage.embeds[0].toJSON();
+          embed.description = embed.description?.replace(
+            /> \*\*Status:\*\*[^\n]*(?=\n|$)/,
+            `> **Status:** ${outcome} by ${interaction.user}`,
+          ) ?? embed.description;
+          await reportMessage.edit({ embeds: [embed] }).catch(() => {});
+        }
+      }
+
+      const reporter = await interaction.client.users.fetch(conversation.userId).catch(() => null);
+      await reporter?.send({
+        content: `Your report **${reportId}** was marked **${outcome}** by staff. Staff notes: ${notes}`,
+      }).catch(() => {});
+      await submitted.reply({ content: `Report **${reportId}** was closed as **${outcome}**.`, ephemeral: true });
+    },
+  },
+  {
     name: 'report_panel',
     async execute(interaction, client, args) {
       const categoryId = args[0];
       const config = await getGuildConfig(client, interaction.guildId);
-      const rawCategories = config.reportCategories ?? ['Cheating', 'Harassment', 'Spam', 'Other'];
-      const categories = rawCategories.map((entry) => typeof entry === 'string'
-        ? { id: entry.toLowerCase().replace(/[^a-z0-9]+/g, '-'), label: entry }
-        : entry);
+      const categories = normalizeReportCategories(config.reportCategories);
       const category = categories.find((entry) => entry.id === categoryId);
       if (!category) {
         return InteractionHelper.safeReply(interaction, { content: 'That report category is no longer available.', ephemeral: true });
@@ -69,11 +169,28 @@ export default [
         await submitted.reply({ content: 'That Discord user ID could not be found.', ephemeral: true });
         return;
       }
+      const reportId = randomUUID().slice(0, 8);
+      const privateChannel = await createPrivateReportChannel({
+        guild: interaction.guild,
+        reporter: interaction.user,
+        targetUser,
+        category,
+        reason,
+        reportId,
+      }).catch((error) => {
+        InteractionHelper.safeReply(submitted, { content: error.message, ephemeral: true });
+        return null;
+      });
+      if (!privateChannel) return;
       submitted.options = {
         getUser: () => targetUser,
         getString: (name) => name === 'reason' ? reason : name === 'category' ? category.label : null,
       };
-      await report.execute(submitted, config, client);
+      await report.execute(submitted, config, client, {
+        reportId,
+        privateChannel,
+        skipDM: true,
+      });
     },
   },
   {
@@ -194,10 +311,7 @@ export default [
         return;
       }
       const config = await getGuildConfig(client, interaction.guildId);
-      const rawCategories = config.reportCategories ?? ['Cheating', 'Harassment', 'Spam', 'Other'];
-      const categories = rawCategories.map((entry) => typeof entry === 'string'
-        ? { id: entry.toLowerCase().replace(/[^a-z0-9]+/g, '-'), label: entry, staffRoleIds: [] }
-        : entry);
+      const categories = normalizeReportCategories(config.reportCategories);
       if (categories.length >= 5) {
         await submitted.reply({ content: 'A maximum of 5 report categories is supported.', ephemeral: true });
         return;
@@ -219,10 +333,7 @@ export default [
       }
       const categoryId = args[0];
       const config = await getGuildConfig(client, interaction.guildId);
-      const rawCategories = config.reportCategories ?? ['Cheating', 'Harassment', 'Spam', 'Other'];
-      const categories = rawCategories.map((entry) => typeof entry === 'string'
-        ? { id: entry.toLowerCase().replace(/[^a-z0-9]+/g, '-'), label: entry, staffRoleIds: [] }
-        : entry);
+      const categories = normalizeReportCategories(config.reportCategories);
       const current = categories.find((entry) => entry.id === categoryId);
       if (!current) return;
 

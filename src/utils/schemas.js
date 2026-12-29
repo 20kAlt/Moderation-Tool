@@ -173,6 +173,7 @@ export const GuildConfigSchema = z
         staffRoleIds: z.array(z.string()).max(10).default([]),
       }),
     ])).max(5).optional(),
+    reportCategoryId: z.string().nullable().optional(),
     logging: LoggingConfigSchema.optional(),
     announcements: AnnouncementConfigSchema.optional(),
     ticketLogging: TicketLoggingSchema.optional(),

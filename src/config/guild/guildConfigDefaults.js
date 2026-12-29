@@ -31,12 +31,8 @@ export const GUILD_CONFIG_DEFAULTS = {
         enabled: true,
         channelId: null,
     },
-    reportCategories: [
-        { id: 'cheating', label: 'Cheating', staffRoleIds: [] },
-        { id: 'harassment', label: 'Harassment', staffRoleIds: [] },
-        { id: 'spam', label: 'Spam', staffRoleIds: [] },
-        { id: 'other', label: 'Other', staffRoleIds: [] },
-    ],
+    reportCategories: [],
+    reportCategoryId: null,
     sessionBoard: {
         enabled: false,
         apiKey: null,

@@ -7,10 +7,14 @@ import { replyUserError, ErrorTypes } from '../../../utils/errorHandler.js';
 import { logger } from '../../../utils/logger.js';
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
 import { randomUUID } from 'crypto';
-import { runReporterConversation, saveReportConversation } from '../../../services/reportConversationService.js';
+import {
+    runReporterChannelConversation,
+    runReporterConversation,
+    saveReportConversation,
+} from '../../../services/reportConversationService.js';
 
 export default {
-    async execute(interaction, config, client) {
+    async execute(interaction, config, client, options = {}) {
         const deferSuccess = await InteractionHelper.safeDefer(interaction, { ephemeral: true });
         if (!deferSuccess) {
             logger.warn('Report interaction defer failed', { userId: interaction.user.id, guildId: interaction.guildId });
@@ -33,7 +37,8 @@ export default {
             ? `<@${interaction.guild.ownerId}> New report!`
             : 'New report!';
 
-        const reportId = randomUUID().slice(0, 8);
+        const reportId = options.reportId ?? randomUUID().slice(0, 8);
+        const privateChannel = options.privateChannel ?? null;
         const reviewRow = new ActionRowBuilder().addComponents(
             new ButtonBuilder()
                 .setCustomId(`report_review:claim:${reportId}`)
@@ -63,7 +68,7 @@ export default {
                     formatLogLine('Category', category),
                     formatLogLine('Reported User', `${targetUser.tag} (\`${targetUser.id}\`)`),
                     formatLogLine('Reported By', `${interaction.user.tag} (\`${interaction.user.id}\`)`),
-                    formatLogLine('Channel', interaction.channel.toString()),
+                    formatLogLine('Channel', privateChannel?.toString() ?? interaction.channel.toString()),
                 ],
                 blockFields: [{ name: 'Reason', value: reason }],
                 author: await resolveUserAuthor(client, targetUser.id),
@@ -71,15 +76,40 @@ export default {
             },
         });
 
-        void (async () => {
-          const conversation = await runReporterConversation({
-            user: interaction.user,
-            guild: interaction.guild,
+        if (privateChannel) {
+          await saveReportConversation(guildId, reportId, {
             reportId,
+            userId: interaction.user.id,
+            targetUserId: targetUser.id,
             category,
-            targetUser,
-            reason,
+            originalReason: reason,
+            responses: [],
+            completed: false,
+            channelId: privateChannel.id,
+            reportChannelId: reportMessage?.channelId ?? null,
+            reportMessageId: reportMessage?.id ?? null,
           });
+        }
+
+        void (async () => {
+          const conversation = privateChannel
+            ? await runReporterChannelConversation({
+              channel: privateChannel,
+              user: interaction.user,
+              guild: interaction.guild,
+              reportId,
+              category,
+              targetUser,
+              reason,
+            })
+            : await runReporterConversation({
+              user: interaction.user,
+              guild: interaction.guild,
+              reportId,
+              category,
+              targetUser,
+              reason,
+            });
           if (!conversation.delivered) {
             await saveReportConversation(guildId, reportId, {
               reportId,
@@ -121,7 +151,9 @@ export default {
         await InteractionHelper.safeEditReply(interaction, {
             embeds: [createEmbed({
                 title: 'Report Submitted',
-                description: `Your report against **${targetUser.tag}** was filed. The bot will DM you if available for an automated evidence/details conversation. Otherwise staff will review the original report.`,
+                description: privateChannel
+                    ? `Your private report channel ${privateChannel} was created. Answer the bot's questions there while staff review.`
+                    : `Your report against **${targetUser.tag}** was filed. The bot will DM you if available for an automated evidence/details conversation. Otherwise staff will review the original report.`,
             })],
         });
 

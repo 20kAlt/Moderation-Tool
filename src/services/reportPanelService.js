@@ -3,19 +3,12 @@ import { getFromDb, setInDb } from '../utils/database.js';
 import { getGuildConfig } from './config/guildConfig.js';
 import { resolveLogChannel } from './loggingService.js';
 import { logger } from '../utils/logger.js';
+import { normalizeReportCategories } from './reportCategoryService.js';
 
 const PANEL_STATE_KEY = (guildId) => `report_panel_state_${guildId}`;
 
-function normalizeCategories(rawCategories) {
-  return (rawCategories ?? ['Cheating', 'Harassment', 'Spam', 'Other']).map((entry) => (
-    typeof entry === 'string'
-      ? { id: entry.toLowerCase().replace(/[^a-z0-9]+/g, '-'), label: entry }
-      : entry
-  ));
-}
-
 export function buildReportPanel(config) {
-  const categories = normalizeCategories(config.reportCategories);
+  const categories = normalizeReportCategories(config.reportCategories);
   const embed = new EmbedBuilder()
     .setTitle('Player Report')
     .setDescription('Select a category to report a player/user. The bot will DM you to collect evidence and details.')
