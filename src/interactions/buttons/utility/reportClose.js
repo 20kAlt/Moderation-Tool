@@ -74,10 +74,6 @@ export default {
 
     const channel = await interaction.guild.channels.fetch(conversation.channelId).catch(() => null);
     if (channel?.isTextBased()) {
-      await channel.setName(`closed-report-${reportId}`).catch(() => {});
-      await channel.permissionOverwrites.edit(conversation.userId, {
-        ViewChannel: false,
-      }).catch(() => {});
       await channel.send({
         embeds: [new EmbedBuilder()
           .setTitle('Report Closed')
@@ -88,6 +84,7 @@ export default {
           ].join('\n'))
           .setColor(outcome === 'resolved' ? 0x3BA55D : 0xED4245)],
       }).catch(() => {});
+      await channel.delete(`Report ${reportId} closed by ${interaction.user.tag}`).catch(() => {});
     }
 
     await saveReportConversation(interaction.guildId, reportId, {

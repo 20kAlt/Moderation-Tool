@@ -1,4 +1,4 @@
-const PRESET_CATEGORY_IDS = new Set(['cheating', 'harassment', 'spam', 'other']);
+const PRESET_CATEGORY_IDS = new Set(['cheating', 'harassment', 'spam']);
 
 export function normalizeReportCategories(rawCategories = []) {
   if (!Array.isArray(rawCategories)) return [];
@@ -26,5 +26,10 @@ export function normalizeReportCategories(rawCategories = []) {
         : [],
     });
   }
-  return categories.slice(0, 5);
+  const other = categories.find((entry) => entry.id === 'other');
+  const customCategories = categories.filter((entry) => entry.id !== 'other').slice(0, 4);
+  return [
+    other ?? { id: 'other', label: 'Other', staffRoleIds: [] },
+    ...customCategories,
+  ].slice(0, 5);
 }

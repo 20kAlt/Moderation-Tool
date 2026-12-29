@@ -31,7 +31,9 @@ export const GUILD_CONFIG_DEFAULTS = {
         enabled: true,
         channelId: null,
     },
-    reportCategories: [],
+    reportCategories: [
+        { id: 'other', label: 'Other', staffRoleIds: [] },
+    ],
     reportCategoryId: null,
     sessionBoard: {
         enabled: false,

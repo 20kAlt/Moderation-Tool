@@ -11,7 +11,7 @@ export function buildReportPanel(config) {
   const categories = normalizeReportCategories(config.reportCategories);
   const embed = new EmbedBuilder()
     .setTitle('Player Report')
-    .setDescription('Select a category to report a player/user. The bot will DM you to collect evidence and details.')
+    .setDescription('Select a category to report a player/user. A private report channel will be created for evidence and details.')
     .setColor(0xED4245)
     .setTimestamp();
   const row = new ActionRowBuilder();
