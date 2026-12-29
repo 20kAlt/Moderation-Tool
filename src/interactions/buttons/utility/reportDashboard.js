@@ -182,6 +182,7 @@ export default [
         return null;
       });
       if (!privateChannel) return;
+      await submitted.deferUpdate();
       submitted.options = {
         getUser: () => targetUser,
         getString: (name) => name === 'reason' ? reason : name === 'category' ? category.label : null,
@@ -190,6 +191,7 @@ export default [
         reportId,
         privateChannel,
         skipDM: true,
+        alreadyDeferred: true,
       });
     },
   },

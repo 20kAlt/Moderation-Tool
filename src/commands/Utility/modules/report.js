@@ -15,7 +15,9 @@ import {
 
 export default {
     async execute(interaction, config, client, options = {}) {
-        const deferSuccess = await InteractionHelper.safeDefer(interaction, { ephemeral: true });
+        const deferSuccess = options.alreadyDeferred
+            ? true
+            : await InteractionHelper.safeDefer(interaction, { ephemeral: true });
         if (!deferSuccess) {
             logger.warn('Report interaction defer failed', { userId: interaction.user.id, guildId: interaction.guildId });
             return;
@@ -54,27 +56,29 @@ export default {
                 .setStyle(ButtonStyle.Secondary),
         );
 
-        const reportMessage = await logEvent({
-            client,
-            guildId,
-            eventType: EVENT_TYPES.REPORT_FILE,
-            content: ownerMention,
-            components: [reviewRow],
-            data: {
-                title: 'User Report',
-                lines: [
-                    formatLogLine('Report ID', `\`${reportId}\``),
-                    formatLogLine('Status', 'Open'),
-                    formatLogLine('Category', category),
-                    formatLogLine('Reported User', `${targetUser.tag} (\`${targetUser.id}\`)`),
-                    formatLogLine('Reported By', `${interaction.user.tag} (\`${interaction.user.id}\`)`),
-                    formatLogLine('Channel', privateChannel?.toString() ?? interaction.channel.toString()),
-                ],
-                blockFields: [{ name: 'Reason', value: reason }],
-                author: await resolveUserAuthor(client, targetUser.id),
-                thumbnail: targetUser.displayAvatarURL(),
-            },
-        });
+        const reportMessage = privateChannel
+            ? null
+            : await logEvent({
+                client,
+                guildId,
+                eventType: EVENT_TYPES.REPORT_FILE,
+                content: ownerMention,
+                components: [reviewRow],
+                data: {
+                    title: 'User Report',
+                    lines: [
+                        formatLogLine('Report ID', `\`${reportId}\``),
+                        formatLogLine('Status', 'Open'),
+                        formatLogLine('Category', category),
+                        formatLogLine('Reported User', `${targetUser.tag} (\`${targetUser.id}\`)`),
+                        formatLogLine('Reported By', `${interaction.user.tag} (\`${interaction.user.id}\`)`),
+                        formatLogLine('Channel', interaction.channel.toString()),
+                    ],
+                    blockFields: [{ name: 'Reason', value: reason }],
+                    author: await resolveUserAuthor(client, targetUser.id),
+                    thumbnail: targetUser.displayAvatarURL(),
+                },
+            });
 
         if (privateChannel) {
           await saveReportConversation(guildId, reportId, {
@@ -130,7 +134,7 @@ export default {
                 .map((entry) => `**${entry.question}:** ${entry.answer}`)
                 .join('\n\n');
               const embed = currentEmbed.toJSON();
-              embed.description = `${embed.description ?? ''}\n\n**DM Conversation:**\n${responseLines}`.slice(0, 4096);
+              embed.description = `${embed.description ?? ''}\n\n**Channel Conversation:**\n${responseLines}`.slice(0, 4096);
               await reportMessage.edit({ embeds: [embed] }).catch(() => {});
             }
           }
@@ -138,8 +142,8 @@ export default {
           if (conversation.completed && reportMessage?.channel) {
             await reportMessage.channel.send({
               content: interaction.guild.ownerId
-                ? `<@${interaction.guild.ownerId}> Report ${reportId} DM conversation complete.`
-                : `Report ${reportId} DM conversation complete.`,
+                ? `<@${interaction.guild.ownerId}> Report ${reportId} channel conversation complete.`
+                : `Report ${reportId} channel conversation complete.`,
               allowedMentions: {
                 parse: [],
                 users: interaction.guild.ownerId ? [interaction.guild.ownerId] : [],
@@ -152,7 +156,7 @@ export default {
             embeds: [createEmbed({
                 title: 'Report Submitted',
                 description: privateChannel
-                    ? `Your private report channel ${privateChannel} was created. Answer the bot's questions there while staff review.`
+                    ? `Your private report channel ${privateChannel} was created. The bot will ask for details and evidence there while staff review.`
                     : `Your report against **${targetUser.tag}** was filed. The bot will DM you if available for an automated evidence/details conversation. Otherwise staff will review the original report.`,
             })],
         });
