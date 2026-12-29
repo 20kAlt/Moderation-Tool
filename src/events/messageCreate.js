@@ -88,7 +88,6 @@ async function handleAutoMod(message, client) {
       logger.warn(`Auto-mod cannot delete messages in guild ${message.guild.id}; Manage Messages is missing`);
       return false;
     }
-
     const detected = checkAutoMod({
       guildId: message.guild.id,
       authorId: message.author.id,
@@ -141,6 +140,14 @@ async function handleAutoMod(message, client) {
       return false;
     }
 
+    const canPostPublicWarning = botPermissions.has([
+      PermissionFlagsBits.SendMessages,
+      PermissionFlagsBits.EmbedLinks,
+    ]);
+    if (!canPostPublicWarning) {
+      logger.warn(`Auto-mod cannot post a public warning in guild ${message.guild.id}; Send Messages or Embed Links is missing`);
+    }
+
     let timeoutApplied = false;
     if (
       warningState.shouldTimeout
@@ -165,30 +172,35 @@ async function handleAutoMod(message, client) {
       }
     }
 
-    const dmText = warningState.shouldTimeout
-      ? `You received 3/${3} auto-mod warnings for **${detected.rule}**.${timeoutApplied
-        ? ` You were timed out for ${warningState.timeoutMinutes} minutes.`
-        : ' A timeout could not be applied; staff have been notified.'} Warning counts are separate per rule. Timeout durations escalate 5m → 10m → 15m and can stack with an existing timeout.`
-      : `You received auto-mod warning ${warningState.warningNumber}/3 for **${detected.rule}**. Warnings stack per rule; 3 warnings trigger a timeout. Timeout durations escalate 5m → 10m → 15m and can stack.`;
-    await message.author.send({ content: dmText }).catch(() => {});
-
     const publicStatus = warningState.shouldTimeout
       ? timeoutApplied
         ? `Timeout applied: ${warningState.timeoutMinutes} minutes.`
         : 'Timeout could not be applied.'
       : 'Three warnings for this rule trigger a timeout.';
-    await message.channel.send({
-      embeds: [createEmbed({
-        title: 'Auto-mod action',
-        description: `Auto-mod notice: <@${message.author.id}> received warning ${warningState.warningNumber}/3 for **${detected.rule}**. ${publicStatus}`,
-        color: 'warning',
-      })],
-      allowedMentions: {
-        parse: ['users'],
-        users: [message.author.id],
-        repliedUser: false,
-      },
-    }).catch(() => {});
+    const publicEmbed = createEmbed({
+      title: 'Auto-mod Detection',
+      description: [
+        'Your message was removed by auto-mod.',
+        `**Rule:** ${detected.rule}`,
+        `**Warning:** ${warningState.warningNumber}/3`,
+        `**Status:** ${publicStatus}`,
+        'Warnings stack per rule. Timeout durations escalate 5m → 10m → 15m and can stack.',
+      ].join('\n'),
+      color: 'warning',
+    });
+    if (canPostPublicWarning) {
+      await message.channel.send({
+        content: `<@${message.author.id}>`,
+        embeds: [publicEmbed],
+        allowedMentions: {
+          parse: ['users'],
+          users: [message.author.id],
+          repliedUser: false,
+        },
+      }).catch((error) => {
+        logger.warn(`Auto-mod public warning could not be sent in guild ${message.guild.id}:`, error);
+      });
+    }
 
     logger.warn(`Auto-mod ${detected.rule} action triggered for ${message.author.tag} in guild ${message.guild.id}`);
     return true;
