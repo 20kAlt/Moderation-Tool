@@ -25,7 +25,14 @@ import {
   recordCorrectCount,
 } from '../services/countingGameService.js';
 import { findBlockedWord, getBlockedWordConfig } from '../services/wordBlockerService.js';
-import { checkAutoMod, getAutoModConfig } from '../services/autoModService.js';
+import {
+  checkAutoMod,
+  completeAutoModTimeout,
+  getAutoModConfig,
+  recordAutoModWarning,
+} from '../services/autoModService.js';
+import { WarningService } from '../services/moderation/warningService.js';
+import { logModerationAction } from '../utils/moderation.js';
 
 const MESSAGE_XP_RATE_LIMIT_ATTEMPTS = 12;
 const MESSAGE_XP_RATE_LIMIT_WINDOW_MS = 10000;
@@ -93,6 +100,39 @@ async function handleAutoMod(message, client) {
       return false;
     }
 
+    const warningState = await recordAutoModWarning(
+      message.guild.id,
+      message.author.id,
+      detected.rule,
+    );
+    const reason = `Auto-mod ${detected.rule} warning`;
+    const warning = await WarningService.addWarning({
+      guildId: message.guild.id,
+      userId: message.author.id,
+      moderatorId: message.guild.members.me.id,
+      reason,
+      timestamp: Date.now(),
+    });
+    await logModerationAction({
+      client,
+      guild: message.guild,
+      event: {
+        action: 'User Warned',
+        target: `${message.author.tag} (${message.author.id})`,
+        executor: `${message.guild.members.me.user.tag} (${message.guild.members.me.id})`,
+        reason,
+        metadata: {
+          userId: message.author.id,
+          moderatorId: message.guild.members.me.id,
+          totalWarns: warning.totalCount,
+          warningNumber: warning.totalCount,
+          warningId: warning.id,
+          autoModRule: detected.rule,
+          ruleWarningNumber: warningState.warningNumber,
+        },
+      },
+    });
+
     const deleted = await message.delete().then(() => true).catch((error) => {
       logger.warn(`Auto-mod could not delete message in guild ${message.guild.id}:`, error);
       return false;
@@ -101,13 +141,36 @@ async function handleAutoMod(message, client) {
       return false;
     }
 
+    let timeoutApplied = false;
     if (
-      detected.action === 'timeout'
+      warningState.shouldTimeout
       && botPermissions.has(PermissionFlagsBits.ModerateMembers)
       && message.member?.timeout
     ) {
-      await message.member.timeout(5 * 60 * 1000, `Auto-mod: ${detected.rule}`).catch(() => {});
+      const timeoutMs = warningState.timeoutMinutes * 60 * 1000;
+      const currentUntil = message.member.communicationDisabledUntilTimestamp ?? 0;
+      const stackedTimeoutMs = currentUntil > Date.now()
+        ? timeoutMs + (currentUntil - Date.now())
+        : timeoutMs;
+      const timedOut = await message.member.timeout(
+        stackedTimeoutMs,
+        `Auto-mod ${detected.rule}: 3 warnings`,
+      ).then(() => true).catch((error) => {
+        logger.warn(`Auto-mod timeout failed for ${message.author.tag}:`, error);
+        return false;
+      });
+      if (timedOut) {
+        timeoutApplied = true;
+        await completeAutoModTimeout(message.guild.id, message.author.id, detected.rule);
+      }
     }
+
+    const dmText = warningState.shouldTimeout
+      ? `You received 3/${3} auto-mod warnings for **${detected.rule}**.${timeoutApplied
+        ? ` You were timed out for ${warningState.timeoutMinutes} minutes.`
+        : ' A timeout could not be applied; staff have been notified.'} Warning counts are separate per rule. Timeout durations escalate 5m → 10m → 15m and can stack with an existing timeout.`
+      : `You received auto-mod warning ${warningState.warningNumber}/3 for **${detected.rule}**. Warnings stack per rule; 3 warnings trigger a timeout. Timeout durations escalate 5m → 10m → 15m and can stack.`;
+    await message.author.send({ content: dmText }).catch(() => {});
 
     await message.channel.send({
       embeds: [createEmbed({

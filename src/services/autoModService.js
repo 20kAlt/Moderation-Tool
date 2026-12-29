@@ -1,9 +1,11 @@
 import { getGuildConfig, patchGuildConfig } from './config/guildConfig.js';
 import { logger } from '../utils/logger.js';
+import { getFromDb, setInDb } from '../utils/database.js';
 
 const recentMessages = new Map();
 const repeatedMessages = new Map();
 export const REQUIRED_AUTO_MOD_IMMUNITY_USER_ID = '1500364510412673114';
+const AUTO_MOD_STATE_KEY = (guildId) => `automod_warning_state_${guildId}`;
 
 const DEFAULT_AUTO_MOD_CONFIG = {
   enabled: false,
@@ -161,4 +163,56 @@ export function clearAutoModHistory(guildId, userId) {
   const key = `${guildId}:${userId}`;
   recentMessages.delete(key);
   repeatedMessages.delete(key);
+}
+
+export async function recordAutoModWarning(guildId, userId, rule) {
+  const key = AUTO_MOD_STATE_KEY(guildId);
+  const state = await getFromDb(key, {});
+  const userState = state[userId] ?? {};
+  const ruleState = userState[rule] ?? { warnings: 0, timeoutCycles: 0 };
+  const warnings = ruleState.warnings + 1;
+  const shouldTimeout = warnings >= 3;
+  const timeoutCycles = ruleState.timeoutCycles;
+  const timeoutMinutes = [5, 10, 15][Math.min(timeoutCycles, 2)];
+
+  const updatedState = {
+    ...state,
+    [userId]: {
+      ...userState,
+      [rule]: {
+        warnings: shouldTimeout ? 3 : warnings,
+        timeoutCycles,
+      },
+    },
+  };
+  await setInDb(key, updatedState);
+
+  return {
+    warningNumber: shouldTimeout ? 3 : warnings,
+    shouldTimeout,
+    timeoutMinutes: shouldTimeout ? timeoutMinutes : null,
+  };
+}
+
+export async function completeAutoModTimeout(guildId, userId, rule) {
+  const key = AUTO_MOD_STATE_KEY(guildId);
+  const state = await getFromDb(key, {});
+  const userState = state[userId] ?? {};
+  const ruleState = userState[rule] ?? { warnings: 0, timeoutCycles: 0 };
+  const updatedState = {
+    ...state,
+    [userId]: {
+      ...userState,
+      [rule]: {
+        warnings: 0,
+        timeoutCycles: ruleState.timeoutCycles + 1,
+      },
+    },
+  };
+  await setInDb(key, updatedState);
+}
+
+export async function getAutoModWarningState(guildId, userId, rule) {
+  const state = await getFromDb(AUTO_MOD_STATE_KEY(guildId), {});
+  return state[userId]?.[rule] ?? { warnings: 0, timeoutCycles: 0 };
 }
