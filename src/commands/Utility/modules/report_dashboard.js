@@ -50,6 +50,10 @@ export async function buildReportDashboard(interaction, client) {
       .setCustomId('report_dash_refresh')
       .setLabel('Refresh')
       .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId('report_dash_send')
+      .setLabel('Send to Channel')
+      .setStyle(ButtonStyle.Success),
   );
   return { embed, components: [row] };
 }

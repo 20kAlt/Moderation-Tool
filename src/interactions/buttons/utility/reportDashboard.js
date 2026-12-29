@@ -1,16 +1,12 @@
 import {
   ChannelSelectMenuBuilder,
   ChannelType,
-  EmbedBuilder,
   LabelBuilder,
   ModalBuilder,
   PermissionFlagsBits,
   RoleSelectMenuBuilder,
   TextInputBuilder,
   TextInputStyle,
-  ButtonBuilder,
-  ButtonStyle,
-  ActionRowBuilder,
 } from 'discord.js';
 import { setLogChannel } from '../../../services/loggingService.js';
 import { patchGuildConfig } from '../../../services/config/guildConfig.js';
@@ -18,33 +14,13 @@ import { getGuildConfig } from '../../../services/config/guildConfig.js';
 import { buildReportDashboard, buildReportCategoryMenu } from '../../../commands/Utility/modules/report_dashboard.js';
 import { InteractionHelper } from '../../../utils/interactionHelper.js';
 import report from '../../../commands/Utility/modules/report.js';
+import { sendReportPanel } from '../../../services/reportPanelService.js';
 
 async function refresh(interaction, client) {
   const view = await buildReportDashboard(interaction, client);
   await interaction.editReply({ embeds: [view.embed], components: view.components });
 }
 
-async function buildReportPanel(client, guildId, config) {
-  const rawCategories = config.reportCategories ?? ['Cheating', 'Harassment', 'Spam', 'Other'];
-  const categories = rawCategories.map((entry) => typeof entry === 'string'
-    ? { id: entry.toLowerCase().replace(/[^a-z0-9]+/g, '-'), label: entry }
-    : entry);
-  const embed = new EmbedBuilder()
-    .setTitle('Player Report')
-    .setDescription('Select a category to report a player/user. The bot will DM you to collect evidence and details.')
-    .setColor(0xED4245)
-    .setTimestamp();
-  const row = new ActionRowBuilder();
-  categories.slice(0, 5).forEach((category) => {
-    row.addComponents(
-      new ButtonBuilder()
-        .setCustomId(`report_panel:${category.id}`)
-        .setLabel(category.label.slice(0, 80))
-        .setStyle(ButtonStyle.Danger),
-    );
-  });
-  return { embed, components: row.components.length ? [row] : [] };
-}
 
 export default [
   {
@@ -139,14 +115,25 @@ export default [
         return;
       }
       await setLogChannel(client, interaction.guildId, 'reports', channelId);
-      const config = await getGuildConfig(client, interaction.guildId);
-      const channel = await interaction.guild.channels.fetch(channelId).catch(() => null);
-      if (channel?.isTextBased()) {
-        const panel = await buildReportPanel(client, interaction.guildId, config);
-        await channel.send({ embeds: [panel.embed], components: panel.components }).catch(() => {});
-      }
       await submitted.deferUpdate();
       await refresh(submitted, client);
+    },
+  },
+  {
+    name: 'report_dash_send',
+    async execute(interaction, client) {
+      if (!interaction.member.permissions.has(PermissionFlagsBits.ManageGuild)) {
+        return InteractionHelper.safeReply(interaction, { content: 'Manage Server permission required.', ephemeral: true });
+      }
+      await interaction.deferUpdate();
+      const config = await getGuildConfig(client, interaction.guildId);
+      try {
+        await sendReportPanel(client, interaction.guild, config);
+        await interaction.followUp({ content: 'The player-report panel was sent to the configured report channel.', ephemeral: true });
+      } catch (error) {
+        await interaction.followUp({ content: error.message, ephemeral: true });
+      }
+      await refresh(interaction, client);
     },
   },
   {

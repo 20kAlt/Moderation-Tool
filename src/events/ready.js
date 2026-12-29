@@ -7,6 +7,7 @@ import { reconcileLevelRoles } from "../services/leveling/levelRoleSyncService.j
 import { initRiffyAfterReady } from "../services/music/riffySetup.js";
 import { resumePolls } from "../services/pollService.js";
 import { restoreAutoModEnabled } from "../services/autoModService.js";
+import { reconcileReportPanel } from "../services/reportPanelService.js";
 
 export default {
   name: Events.ClientReady,
@@ -36,6 +37,15 @@ export default {
         }
       }
       startupLog(`Auto-mod state restored for ${autoModRestored} guild(s)`);
+
+      let reportPanelsRestored = 0;
+      for (const guild of client.guilds.cache.values()) {
+        const result = await reconcileReportPanel(client, guild);
+        if (result.status === 'healthy' || result.status === 'reposted') {
+          reportPanelsRestored += 1;
+        }
+      }
+      startupLog(`Report panels restored for ${reportPanelsRestored} guild(s)`);
 
       const reconciliationSummary = await reconcileReactionRoleMessages(client);
       startupLog(
