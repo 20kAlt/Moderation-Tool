@@ -152,14 +152,23 @@ export default {
           }
         })();
 
-        await InteractionHelper.safeEditReply(interaction, {
-            embeds: [createEmbed({
-                title: 'Report Submitted',
-                description: privateChannel
-                    ? `Your private report channel ${privateChannel} was created. The bot will ask for details and evidence there while staff review.`
-                    : `Your report against **${targetUser.tag}** was filed. The bot will DM you if available for an automated evidence/details conversation. Otherwise staff will review the original report.`,
-            })],
+        const openReportEmbed = createEmbed({
+            title: 'Player Report',
+            description: 'Select a category to report a player/user. A private report channel will be created for evidence and details.',
         });
+        if (privateChannel && options.alreadyDeferred) {
+            await interaction.followUp({
+                embeds: [openReportEmbed],
+                ephemeral: true,
+            }).catch(() => {});
+        } else {
+            await InteractionHelper.safeEditReply(interaction, {
+                embeds: [createEmbed({
+                    title: 'Report Submitted',
+                    description: `Your report against **${targetUser.tag}** was filed. The bot will DM you if available for an automated evidence/details conversation. Otherwise staff will review the original report.`,
+                })],
+            });
+        }
 
         logger.info('Report submitted', {
             userId: interaction.user.id,
