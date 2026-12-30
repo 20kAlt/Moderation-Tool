@@ -74,36 +74,32 @@ export async function buildTeamEmbeds(client) {
   const owner = resolved.find((member) => member.primary) ?? resolved[0];
   const contributors = resolved.filter((member) => !member.primary);
 
-  const ownerEmbed = new EmbedBuilder()
+  const contributorLines = contributors.length
+    ? contributors.map((member) =>
+      `**${member.displayName}** — ${member.role}\n${member.contribution}`)
+      .join('\n\n')
+    : 'No additional contributors have been added yet.';
+
+  const teamEmbed = new EmbedBuilder()
     .setTitle('Meet the Team')
     .setDescription('The people behind Moderation Tool.')
     .setColor(0x5865F2)
     .addFields(
-      { name: 'Bot Owner', value: `**${owner.displayName}**\n<@${owner.id}>`, inline: true },
+      { name: 'Bot Owner', value: `**${owner.displayName}**\nUser ID: \`${owner.id}\``, inline: true },
       { name: 'Role', value: owner.role, inline: true },
       { name: 'Contribution', value: owner.contribution, inline: false },
+      { name: 'Contributors & Friends', value: contributorLines.slice(0, 1024), inline: false },
+      {
+        name: 'Credits & Rights',
+        value:
+          'All rights reserved. This bot is owned by the bot owner shown above. '
+          + 'Unauthorized copying, redistribution, or use of this bot’s original assets may result in a DMCA takedown notice and legal action, where applicable. '
+          + 'Third-party assets remain the property of their respective owners and are subject to their applicable licenses.',
+        inline: false,
+      },
     )
     .setTimestamp();
-  if (owner.avatarURL) ownerEmbed.setThumbnail(owner.avatarURL);
+  if (owner.avatarURL) teamEmbed.setThumbnail(owner.avatarURL);
 
-  const contributorEmbed = new EmbedBuilder()
-    .setTitle('Contributors & Friends')
-    .setDescription(contributors.length
-      ? contributors.map((member) =>
-        `**${member.displayName}** — ${member.role}\n<@${member.id}>\n${member.contribution}`)
-        .join('\n\n')
-      : 'No additional contributors have been added yet.')
-    .setColor(0x57F287)
-    .setTimestamp();
-
-  const rightsEmbed = new EmbedBuilder()
-    .setTitle('Credits & Rights')
-    .setDescription(
-      'All rights reserved. This bot is owned by the bot owner shown above. '
-      + 'Unauthorized copying, redistribution, or use of this bot’s original assets may result in a DMCA takedown notice and legal action, where applicable. '
-      + 'Third-party assets remain the property of their respective owners and are subject to their applicable licenses.',
-    )
-    .setColor(0xED4245);
-
-  return [ownerEmbed, contributorEmbed, rightsEmbed];
+  return [teamEmbed];
 }

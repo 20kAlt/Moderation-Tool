@@ -2,6 +2,7 @@ import { SlashCommandBuilder } from 'discord.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { logger } from '../../utils/logger.js';
 import { buildTeamEmbeds } from '../../services/teamService.js';
+import { createEmbed } from '../../utils/embeds.js';
 
 export default {
   data: new SlashCommandBuilder()

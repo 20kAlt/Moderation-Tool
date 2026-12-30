@@ -17,6 +17,11 @@ export default {
         .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
         .addSubcommand(subcommand =>
             subcommand
+                .setName("dashboard")
+                .setDescription("Open the server statistics overview")
+        )
+        .addSubcommand(subcommand =>
+            subcommand
                 .setName("create")
                 .setDescription("Create a new statistics tracker channel in a category")
                 .addStringOption(option =>
@@ -102,6 +107,9 @@ export default {
                 break;
             case "delete":
                 await handleDelete(interaction, client);
+                break;
+            case "dashboard":
+                await handleList(interaction, client);
                 break;
             default:
                 await replyUserError(interaction, { type: ErrorTypes.VALIDATION, message: 'Unknown subcommand.' });
