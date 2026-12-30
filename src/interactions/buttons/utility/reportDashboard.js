@@ -27,6 +27,7 @@ async function refresh(interaction, client) {
 }
 
 const activeReportSubmissions = new Map();
+const handledReportInteractions = new Set();
 
 async function handleReportPanel(interaction, client, args) {
   const categoryId = args[0];
@@ -100,6 +101,12 @@ export default [
   {
     name: 'report_panel',
     async execute(interaction, client, args) {
+      if (handledReportInteractions.has(interaction.id)) {
+        return;
+      }
+      handledReportInteractions.add(interaction.id);
+      setTimeout(() => handledReportInteractions.delete(interaction.id), 30000);
+
       const key = `${interaction.guildId}:${interaction.user.id}:${args[0]}`;
       if (activeReportSubmissions.has(key)) {
         return InteractionHelper.safeReply(interaction, {
