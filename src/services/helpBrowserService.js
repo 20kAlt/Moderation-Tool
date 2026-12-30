@@ -9,6 +9,7 @@ import {
 import { getCommandPrefix } from '../config/bot.js';
 import { isCommandEnabled } from './commandAccessService.js';
 import { formatCategoryName, getCategoryIcon } from '../config/commands/commandCategories.js';
+import { createBugReportButton } from './bugReportService.js';
 
 function commandJson(command) {
   const raw = command?.data;
@@ -64,6 +65,8 @@ export async function buildHelpHome(client, guildId) {
 
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('help-search').setLabel('Search Commands').setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId('help-quick-start').setLabel('Quick Start').setStyle(ButtonStyle.Success),
+    createBugReportButton(),
     new ButtonBuilder().setCustomId('help-back-to-main').setLabel('Home').setStyle(ButtonStyle.Secondary),
   );
   return {

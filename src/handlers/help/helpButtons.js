@@ -107,6 +107,29 @@ export const helpSearchButton = {
     },
 };
 
+export const helpQuickStartButton = {
+    name: 'help-quick-start',
+    async execute(interaction) {
+        await InteractionHelper.safeReply(interaction, {
+            embeds: [createEmbed({
+                title: 'Quick Start',
+                description: [
+                    '`/setup dashboard` — open the server setup hub',
+                    '`/permissions check` — check missing bot permissions',
+                    '`/logging dashboard` — configure server logging',
+                    '`/report dashboard` — configure player reports',
+                    '`/ticket dashboard` — configure tickets',
+                    '`/moderation dashboard` — configure auto-mod/reports/appeals',
+                    '`/welcome dashboard` — configure welcome/goodbye',
+                    '`/verification dashboard` — configure verification',
+                ].join('\n'),
+                color: 'primary',
+            })],
+            flags: MessageFlags.Ephemeral,
+        });
+    },
+};
+
 function getPaginationInfo(components) {
     for (const row of components || []) {
         for (const component of row.components || []) {
