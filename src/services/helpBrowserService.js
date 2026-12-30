@@ -59,27 +59,45 @@ export async function buildHelpHome(client, guildId) {
     ]);
 
   const embed = new EmbedBuilder()
-    .setTitle('Command Help Browser')
+    .setTitle(`📖 ${client?.user?.username || 'Bot'} Help`)
     .setDescription(
-      `Browse **${entries.length}** commands by category. Prefix: \`${getCommandPrefix()}\` · Slash: \`/\``,
+      `Browse **${entries.length}** commands. Prefix: \`${getCommandPrefix()}\` · Slash: \`/\``,
     )
     .setColor(0x5865F2)
     .addFields(
-      { name: 'Quick Start', value: '`/setup dashboard` · `/permissions check` · `/help <command>`', inline: false },
-      { name: 'Categories', value: [...categories.entries()].map(([name, count]) => `${getCategoryIcon(name)} ${name} · ${count}`).join('\n'), inline: false },
+      {
+        name: 'Finding Commands',
+        value: [
+          'Choose a category below, or select **All Commands**.',
+          'Select a command to see usage, permissions, and subcommands.',
+          'Use **Search** to find a command by name or description.',
+        ].join('\n'),
+        inline: false,
+      },
+      {
+        name: 'Quick Start',
+        value: '`/setup dashboard` · `/permissions check` · `/help command:<name>`',
+        inline: false,
+      },
     )
     .setTimestamp();
 
-  const row = new ActionRowBuilder().addComponents(
+  const publicRow = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('help-quick-start').setLabel('Quick Start').setStyle(ButtonStyle.Success),
     new ButtonBuilder().setCustomId('help-search').setLabel('Search').setStyle(ButtonStyle.Primary),
+    createBugReportButton(),
+  );
+  const adminRow = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('help-server-settings').setLabel('Server Settings').setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId('help-command-access').setLabel('Command Access').setStyle(ButtonStyle.Secondary),
-    createBugReportButton(),
   );
   return {
     embeds: [embed],
-    components: [new ActionRowBuilder().addComponents(select), row],
+    components: [
+      new ActionRowBuilder().addComponents(select),
+      publicRow,
+      adminRow,
+    ],
   };
 }
 
