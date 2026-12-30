@@ -3,6 +3,7 @@ import {
   helpServerSettingsButton,
   helpCommandAccessButton,
   helpReportBugButton,
+  helpSearchButton,
   helpPaginationButton,
 } from '../../../handlers/help/helpButtons.js';
 

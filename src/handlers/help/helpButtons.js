@@ -88,6 +88,25 @@ export const helpReportBugButton = {
     },
 };
 
+export const helpSearchButton = {
+    name: 'help-search',
+    async execute(interaction) {
+        const searchInput = new TextInputBuilder()
+            .setCustomId('query')
+            .setStyle(TextInputStyle.Short)
+            .setRequired(true)
+            .setPlaceholder('Command name or description')
+            .setMaxLength(80);
+        const modal = new ModalBuilder()
+            .setCustomId('help_search_modal')
+            .setTitle('Search Commands')
+            .addLabelComponents(
+                new LabelBuilder().setLabel('Search').setTextInputComponent(searchInput),
+            );
+        await InteractionHelper.safeShowModal(interaction, modal);
+    },
+};
+
 function getPaginationInfo(components) {
     for (const row of components || []) {
         for (const component of row.components || []) {

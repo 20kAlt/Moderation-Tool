@@ -11,6 +11,7 @@ import { supportsPrefixExecution } from '../../utils/messageAdapter.js';
 import { getPrefixRestriction } from '../../config/commands/prefixRestrictions.js';
 import { resolveSubcommandAlias } from '../../config/commands/commandAliases.js';
 import { createBugReportButton } from '../../services/bugReportService.js';
+import { buildHelpCategory, buildHelpCommand } from '../../services/helpBrowserService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -387,7 +388,7 @@ export const helpCategorySelectMenu = {
                     components,
                 });
             } else {
-                const { embeds, components } = await createCategoryCommandsMenu(selectedCategory, client, interaction.guildId);
+                const { embeds, components } = await buildHelpCategory(client, interaction.guildId, selectedCategory);
                 await interaction.editReply({
                     embeds,
                     components,
@@ -410,5 +411,22 @@ export const helpCategorySelectMenu = {
                 handler: 'help_category',
             });
         }
+    },
+};
+
+export const helpCommandSelectMenu = {
+    name: 'help-command-select',
+    async execute(interaction, client) {
+        await interaction.deferUpdate();
+        const commandName = interaction.values[0];
+        const embed = buildHelpCommand(client, commandName);
+        await interaction.editReply({
+            embeds: embed ? [embed] : [],
+            components: [
+                new ActionRowBuilder().addComponents(
+                    createButton(BACK_BUTTON_ID, 'Categories', 'secondary', '⬅️'),
+                ),
+            ],
+        });
     },
 };

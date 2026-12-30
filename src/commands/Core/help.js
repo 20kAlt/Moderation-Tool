@@ -12,6 +12,7 @@ import {
 import { getCommandPrefix } from '../../config/bot.js';
 import { logger } from '../../utils/logger.js';
 import { createBugReportButton } from '../../services/bugReportService.js';
+import { buildHelpHome } from '../../services/helpBrowserService.js';
 import fs from "fs/promises";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -54,6 +55,9 @@ function formatCategoryName(rawCategory) {
 }
 
 export async function createInitialHelpMenu(client, guildId = null) {
+    const browser = await buildHelpHome(client, guildId);
+    return browser;
+    /*
     const prefix = getCommandPrefix();
     const commandsPath = path.join(__dirname, "../../commands");
     const categoryDirs = (
@@ -134,6 +138,7 @@ export async function createInitialHelpMenu(client, guildId = null) {
         embeds: [embed],
         components: [publicButtonRow, adminButtonRow, selectRow],
     };
+    */
 }
 
 export default {
