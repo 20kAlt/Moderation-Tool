@@ -43,13 +43,20 @@ export async function buildHelpHome(client, guildId) {
   const select = new StringSelectMenuBuilder()
     .setCustomId('help-category-select')
     .setPlaceholder('Choose a command category')
-    .addOptions([...categories.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([name, count]) =>
+    .addOptions([
+      new StringSelectMenuOptionBuilder()
+        .setLabel('All Commands')
+        .setDescription(`${entries.length} commands`)
+        .setValue('help-all-commands')
+        .setEmoji('📋'),
+      ...[...categories.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([name, count]) =>
       new StringSelectMenuOptionBuilder()
         .setLabel(name)
         .setDescription(`${count} command${count === 1 ? '' : 's'}`)
         .setValue(name)
         .setEmoji(getCategoryIcon(name)),
-    ));
+      ),
+    ]);
 
   const embed = new EmbedBuilder()
     .setTitle('Command Help Browser')
@@ -64,10 +71,11 @@ export async function buildHelpHome(client, guildId) {
     .setTimestamp();
 
   const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('help-search').setLabel('Search Commands').setStyle(ButtonStyle.Primary),
     new ButtonBuilder().setCustomId('help-quick-start').setLabel('Quick Start').setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId('help-search').setLabel('Search').setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId('help-server-settings').setLabel('Server Settings').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId('help-command-access').setLabel('Command Access').setStyle(ButtonStyle.Secondary),
     createBugReportButton(),
-    new ButtonBuilder().setCustomId('help-back-to-main').setLabel('Home').setStyle(ButtonStyle.Secondary),
   );
   return {
     embeds: [embed],
@@ -128,7 +136,7 @@ export function buildHelpCommand(client, commandName) {
   const subcommands = options
     .filter((option) => option.type === 1 || option.type === 2)
     .map((option) => option.name);
-  return new EmbedBuilder()
+  const embed = new EmbedBuilder()
     .setTitle(`/${entry.name}`)
     .setDescription(entry.description)
     .setColor(0x5865F2)
@@ -138,5 +146,6 @@ export function buildHelpCommand(client, commandName) {
       { name: 'Prefix Usage', value: `${getCommandPrefix()}${entry.name}${usage ? ` ${usage}` : ''}`, inline: false },
       { name: 'Subcommands', value: subcommands.length ? subcommands.join(', ') : 'None', inline: false },
     )
-    .setFooter({ text: 'Use /setup dashboard for server configuration.' });
+    .setFooter({ text: `Category: ${formatCategoryName(entry.category)} · Use /setup dashboard for server configuration.` });
+  return { embed, category: formatCategoryName(entry.category) };
 }

@@ -5,6 +5,7 @@ import {
   helpReportBugButton,
   helpSearchButton,
   helpQuickStartButton,
+  helpCommandBackButton,
   helpPaginationButton,
 } from '../../../handlers/help/helpButtons.js';
 

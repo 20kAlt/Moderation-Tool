@@ -5,6 +5,7 @@ import { createInitialHelpMenu } from '../../commands/Core/help.js';
 import { logger } from '../../utils/logger.js';
 import configWizard from '../../commands/Core/configWizard.js';
 import { openCommandAccessDashboard } from '../../commands/Core/commands.js';
+import { buildHelpCategory } from '../../services/helpBrowserService.js';
 
 const BACK_BUTTON_ID = "help-back-to-main";
 const PAGINATION_PREFIX = "help-page";
@@ -126,6 +127,19 @@ export const helpQuickStartButton = {
                 color: 'primary',
             })],
             flags: MessageFlags.Ephemeral,
+        });
+    },
+};
+
+export const helpCommandBackButton = {
+    name: 'help-command-back',
+    async execute(interaction, client, args) {
+        await interaction.deferUpdate();
+        const category = args[0] ?? 'Core';
+        const view = await buildHelpCategory(client, interaction.guildId, category);
+        await interaction.editReply({
+            embeds: view.embeds,
+            components: view.components,
         });
     },
 };

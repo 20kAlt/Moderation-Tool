@@ -419,12 +419,12 @@ export const helpCommandSelectMenu = {
     async execute(interaction, client) {
         await interaction.deferUpdate();
         const commandName = interaction.values[0];
-        const embed = buildHelpCommand(client, commandName);
+        const result = buildHelpCommand(client, commandName);
         await interaction.editReply({
-            embeds: embed ? [embed] : [],
+            embeds: result ? [result.embed] : [],
             components: [
                 new ActionRowBuilder().addComponents(
-                    createButton(BACK_BUTTON_ID, 'Categories', 'secondary', '⬅️'),
+                    createButton(`help-command-back:${result?.category ?? 'Core'}`, 'Back to Category', 'secondary', '⬅️'),
                 ),
             ],
         });

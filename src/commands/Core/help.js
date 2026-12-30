@@ -13,6 +13,7 @@ import { getCommandPrefix } from '../../config/bot.js';
 import { logger } from '../../utils/logger.js';
 import { createBugReportButton } from '../../services/bugReportService.js';
 import { buildHelpHome } from '../../services/helpBrowserService.js';
+import { buildHelpCommand } from '../../services/helpBrowserService.js';
 import fs from "fs/promises";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -144,13 +145,27 @@ export async function createInitialHelpMenu(client, guildId = null) {
 export default {
     data: new SlashCommandBuilder()
         .setName("help")
-        .setDescription("Displays the help menu with all available commands"),
+        .setDescription("Displays the help menu with all available commands")
+        .addStringOption((option) =>
+            option.setName('command').setDescription('Show details for one command').setRequired(false)),
 
     async execute(interaction, guildConfig, client) {
         
         await InteractionHelper.safeDefer(interaction);
         
-        const { embeds, components } = await createInitialHelpMenu(client, interaction.guildId);
+        const commandName = interaction.options.getString('command')?.trim().toLowerCase();
+        const commandResult = commandName ? buildHelpCommand(client, commandName) : null;
+        const { embeds, components } = commandResult
+            ? {
+                embeds: [commandResult.embed],
+                components: [new ActionRowBuilder().addComponents(
+                    new ButtonBuilder()
+                        .setCustomId(`help-command-back:${commandResult.category}`)
+                        .setLabel('Back to Category')
+                        .setStyle(ButtonStyle.Secondary),
+                )],
+            }
+            : await createInitialHelpMenu(client, interaction.guildId);
 
         await InteractionHelper.safeEditReply(interaction, {
             embeds,
