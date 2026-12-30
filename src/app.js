@@ -18,7 +18,6 @@ import { shutdownMusic } from './services/music/playerHandler.js';
 import pkg from '../package.json' with { type: 'json' };
 import { EXPECTED_SCHEMA_VERSION, EXPECTED_SCHEMA_LABEL } from './config/database/schemaVersion.js';
 import { handleRobloxOAuthCallback } from './handlers/robloxOAuthCallback.js';
-import { setupDashboardRoutes } from './services/dashboardService.js';
 
 class ModerationToolBot extends Client {
   constructor() {
@@ -220,7 +219,6 @@ class ModerationToolBot extends Client {
         }
       });
 
-      setupDashboardRoutes(app, this);
     });
 
     app.get('/', (req, res) => {
