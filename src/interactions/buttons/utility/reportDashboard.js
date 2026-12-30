@@ -26,75 +26,93 @@ async function refresh(interaction, client) {
   await interaction.editReply({ embeds: [view.embed], components: view.components });
 }
 
+const activeReportSubmissions = new Map();
+
+async function handleReportPanel(interaction, client, args) {
+  const categoryId = args[0];
+  const config = await getGuildConfig(client, interaction.guildId);
+  const categories = normalizeReportCategories(config.reportCategories);
+  const category = categories.find((entry) => entry.id === categoryId);
+  if (!category) {
+    return InteractionHelper.safeReply(interaction, { content: 'That report category is no longer available.', ephemeral: true });
+  }
+
+  const userInput = new TextInputBuilder()
+    .setCustomId('user_id')
+    .setStyle(TextInputStyle.Short)
+    .setRequired(true)
+    .setPlaceholder('Discord user ID');
+  const reasonInput = new TextInputBuilder()
+    .setCustomId('reason')
+    .setStyle(TextInputStyle.Paragraph)
+    .setRequired(true)
+    .setPlaceholder('Describe what happened')
+    .setMaxLength(500);
+  const modal = new ModalBuilder()
+    .setCustomId(`report_panel_modal:${categoryId}`)
+    .setTitle(`Report ${category.label.slice(0, 35)}`)
+    .addLabelComponents(
+      new LabelBuilder().setLabel('User ID').setTextInputComponent(userInput),
+      new LabelBuilder().setLabel('Reason').setTextInputComponent(reasonInput),
+    );
+  await interaction.showModal(modal);
+  const submitted = await interaction.awaitModalSubmit({
+    time: 120000,
+    filter: (modalInteraction) => modalInteraction.user.id === interaction.user.id
+      && modalInteraction.customId === `report_panel_modal:${categoryId}`,
+  }).catch(() => null);
+  if (!submitted) return;
+  const userId = submitted.fields.getTextInputValue('user_id').trim();
+  const reason = submitted.fields.getTextInputValue('reason').trim();
+  const targetUser = await client.users.fetch(userId).catch(() => null);
+  if (!targetUser) {
+    await submitted.reply({ content: 'That Discord user ID could not be found.', ephemeral: true });
+    return;
+  }
+  const reportId = randomUUID().slice(0, 8);
+  const privateChannel = await createPrivateReportChannel({
+    guild: interaction.guild,
+    reporter: interaction.user,
+    targetUser,
+    category,
+    reason,
+    reportId,
+  }).catch((error) => {
+    InteractionHelper.safeReply(submitted, { content: error.message, ephemeral: true });
+    return null;
+  });
+  if (!privateChannel) return;
+  await submitted.deferUpdate();
+  submitted.options = {
+    getUser: () => targetUser,
+    getString: (name) => name === 'reason' ? reason : name === 'category' ? category.label : null,
+  };
+  await report.execute(submitted, config, client, {
+    reportId,
+    privateChannel,
+    skipDM: true,
+    alreadyDeferred: true,
+  });
+}
+
 
 export default [
   {
     name: 'report_panel',
     async execute(interaction, client, args) {
-      const categoryId = args[0];
-      const config = await getGuildConfig(client, interaction.guildId);
-      const categories = normalizeReportCategories(config.reportCategories);
-      const category = categories.find((entry) => entry.id === categoryId);
-      if (!category) {
-        return InteractionHelper.safeReply(interaction, { content: 'That report category is no longer available.', ephemeral: true });
+      const key = `${interaction.guildId}:${interaction.user.id}:${args[0]}`;
+      if (activeReportSubmissions.has(key)) {
+        return InteractionHelper.safeReply(interaction, {
+          content: 'A report submission for this category is already being processed.',
+          ephemeral: true,
+        });
       }
-
-      const userInput = new TextInputBuilder()
-        .setCustomId('user_id')
-        .setStyle(TextInputStyle.Short)
-        .setRequired(true)
-        .setPlaceholder('Discord user ID');
-      const reasonInput = new TextInputBuilder()
-        .setCustomId('reason')
-        .setStyle(TextInputStyle.Paragraph)
-        .setRequired(true)
-        .setPlaceholder('Describe what happened')
-        .setMaxLength(500);
-      const modal = new ModalBuilder()
-        .setCustomId(`report_panel_modal:${categoryId}`)
-        .setTitle(`Report ${category.label.slice(0, 35)}`)
-        .addLabelComponents(
-          new LabelBuilder().setLabel('User ID').setTextInputComponent(userInput),
-          new LabelBuilder().setLabel('Reason').setTextInputComponent(reasonInput),
-        );
-      await interaction.showModal(modal);
-      const submitted = await interaction.awaitModalSubmit({
-        time: 120000,
-        filter: (modalInteraction) => modalInteraction.user.id === interaction.user.id
-          && modalInteraction.customId === `report_panel_modal:${categoryId}`,
-      }).catch(() => null);
-      if (!submitted) return;
-      const userId = submitted.fields.getTextInputValue('user_id').trim();
-      const reason = submitted.fields.getTextInputValue('reason').trim();
-      const targetUser = await client.users.fetch(userId).catch(() => null);
-      if (!targetUser) {
-        await submitted.reply({ content: 'That Discord user ID could not be found.', ephemeral: true });
-        return;
+      activeReportSubmissions.set(key, true);
+      try {
+        await handleReportPanel(interaction, client, args);
+      } finally {
+        activeReportSubmissions.delete(key);
       }
-      const reportId = randomUUID().slice(0, 8);
-      const privateChannel = await createPrivateReportChannel({
-        guild: interaction.guild,
-        reporter: interaction.user,
-        targetUser,
-        category,
-        reason,
-        reportId,
-      }).catch((error) => {
-        InteractionHelper.safeReply(submitted, { content: error.message, ephemeral: true });
-        return null;
-      });
-      if (!privateChannel) return;
-      await submitted.deferUpdate();
-      submitted.options = {
-        getUser: () => targetUser,
-        getString: (name) => name === 'reason' ? reason : name === 'category' ? category.label : null,
-      };
-      await report.execute(submitted, config, client, {
-        reportId,
-        privateChannel,
-        skipDM: true,
-        alreadyDeferred: true,
-      });
     },
   },
   {
