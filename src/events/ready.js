@@ -8,6 +8,7 @@ import { initRiffyAfterReady } from "../services/music/riffySetup.js";
 import { resumePolls } from "../services/pollService.js";
 import { restoreAutoModEnabled } from "../services/autoModService.js";
 import { reconcileReportPanel } from "../services/reportPanelService.js";
+import { getGuildConfig } from "../services/config/guildConfig.js";
 
 export default {
   name: Events.ClientReady,
@@ -26,6 +27,17 @@ export default {
       }
 
       await resumePolls(client);
+
+      let guildConfigsRestored = 0;
+      for (const guild of client.guilds.cache.values()) {
+        try {
+          await getGuildConfig(client, guild.id);
+          guildConfigsRestored += 1;
+        } catch (error) {
+          logger.error(`Failed to restore guild configuration for guild ${guild.id}:`, error);
+        }
+      }
+      startupLog(`Guild configuration restored for ${guildConfigsRestored} guild(s)`);
 
       let autoModRestored = 0;
       for (const guild of client.guilds.cache.values()) {
