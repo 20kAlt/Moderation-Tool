@@ -71,6 +71,10 @@ export default {
       await submitted.reply({ content: 'Use `resolved` or `dismissed`.', ephemeral: true });
       return;
     }
+    await submitted.reply({
+      content: `Closing report **${reportId}** as **${outcome}**...`,
+      ephemeral: true,
+    }).catch(() => {});
 
     const channel = await interaction.guild.channels.fetch(conversation.channelId).catch(() => null);
     if (channel?.isTextBased()) {
@@ -99,9 +103,5 @@ export default {
     await reporter?.send({
       content: `Your report **${reportId}** was marked **${outcome}** by staff. Staff notes: ${notes}`,
     }).catch(() => {});
-    await submitted.reply({
-      content: `Report **${reportId}** was closed as **${outcome}**.`,
-      ephemeral: true,
-    });
   },
 };

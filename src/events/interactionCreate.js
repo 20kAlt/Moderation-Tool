@@ -35,6 +35,7 @@ const COMMAND_ERROR_SUBTYPES = {
   gdelete: 'giveaway_failed',
   greroll: 'giveaway_failed',
 };
+const handledInteractionIds = new Set();
 
 function withTraceContext(context = {}, traceContext = {}) {
   return {
@@ -49,6 +50,12 @@ function withTraceContext(context = {}, traceContext = {}) {
 export default {
   name: Events.InteractionCreate,
   async execute(interaction, client) {
+    if (handledInteractionIds.has(interaction.id)) {
+      return;
+    }
+    handledInteractionIds.add(interaction.id);
+    setTimeout(() => handledInteractionIds.delete(interaction.id), 30000);
+
     const interactionTraceContext = createInteractionTraceContext(interaction);
     interaction.traceContext = interactionTraceContext;
     interaction.traceId = interactionTraceContext.traceId;
